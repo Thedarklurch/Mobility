@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-const MOBILITY_VERSION = '1.4';
+const MOBILITY_VERSION = '1.4.2';
 const MOBILITY_ROOT = __DIR__ . '/..';
 
 date_default_timezone_set('Europe/Berlin');
@@ -69,7 +69,8 @@ function user_agent(): string
 {
     $url = (string) cfg('base_url', '');
     $mail = (string) cfg('contact_email', '');
-    return sprintf('%s/%s (%s; %s)', cfg('app_name', 'Mobility'), MOBILITY_VERSION, $url, $mail);
+    $src = (string) cfg('source_url', 'https://github.com/Thedarklurch/Mobility');
+    return sprintf('%s/%s (%s; %s; %s)', cfg('app_name', 'Mobility'), MOBILITY_VERSION, $url, $src, $mail);
 }
 
 /** Kürzt und säubert Text aus Nutzereingaben. */

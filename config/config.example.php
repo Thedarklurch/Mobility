@@ -13,6 +13,9 @@ return [
     'app_name' => 'Mobility',
     'base_url' => 'https://mobility.thedarklurch.de',
 
+    // Öffentlicher Quellcode (wird an Transitous mitgeschickt und in der App verlinkt)
+    'source_url' => 'https://github.com/Thedarklurch/Mobility',
+
     // >>> 1. Deine E-Mail-Adresse (wird als Kontakt an Transitous mitgeschickt)
     'contact_email' => 'HIER-DEINE-EMAIL@thedarklurch.de',
 

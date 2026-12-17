@@ -837,10 +837,14 @@
         h('p', {}, 'BVG: ', link('v6.bvg.transport.rest', 'https://v6.bvg.transport.rest/'), ', ein freies Projekt; bei Ausfall springt Transitous ein.'),
         h('p', {}, 'HVV (sobald eingerichtet): Geofox-Schnittstelle des ', link('hvv', 'https://www.hvv.de/'), '.'),
         h('p', { class: 'hint' }, 'Alle Angaben ohne Gewähr. Tickets gibt es weiterhin in den Apps der Verkehrsbetriebe.')),
+      h('div', { class: 'pane' }, h('h3', {}, 'Logos und Marken'),
+        h('p', {}, 'Mobility ist ein privates Projekt und keine offizielle App von neu.sw, BVG, HVV, RSAG oder KVB. Es besteht keine Verbindung zu diesen Unternehmen.'),
+        h('p', {}, 'Die Namen und Logos der Verkehrsbetriebe sind Marken der jeweiligen Unternehmen. Sie werden hier nur verwendet, um den gewählten Verkehrsbetrieb zu kennzeichnen, und sind nicht Teil des öffentlichen Quellcodes.')),
       h('div', { class: 'pane' }, h('h3', {}, 'Datenschutz'),
         h('p', {}, 'Favoriten und Einstellungen bleiben auf deinem Gerät. Der Server speichert für Statistiken nur, wann ein Zugangscode welche Art Abfrage gestellt hat, und den Namen der Start- oder Abfahrtshaltestelle; nach 90 Tagen wird das gelöscht.')),
       h('div', { class: 'pane' }, h('h3', {}, 'Software'),
-        h('p', {}, `${S.app.name} ${S.app.version}, Open Source. Schrift: Inter (SIL Open Font License).`))]);
+        h('p', {}, `${S.app.name} ${S.app.version}, Open Source unter MIT-Lizenz. `, S.app.source ? link('Quellcode auf GitHub', S.app.source) : null, '.'),
+        h('p', { class: 'hint' }, 'Schrift: Inter (SIL Open Font License). Karte: Leaflet (BSD-Lizenz).'))]);
   }
 
   // ---------- Anmeldung ----------

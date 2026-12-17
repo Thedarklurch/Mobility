@@ -1,14 +1,17 @@
 # Mobility
 
-Eine private Fahrplan-App (PWA) für mehrere Verkehrsbetriebe in einer Oberfläche:
+Eine selbst gehostete Fahrplan-App (PWA) für mehrere Verkehrsbetriebe in einer Oberfläche:
 **neu.sw** (Neubrandenburg), **BVG** (Berlin), **HVV** (Hamburg), **RSAG** (Rostock) und **KVB** (Köln).
 
-- Verbindungssuche mit Echtzeit, Zwischenhalten und Störungsmeldungen
+- Verbindungssuche mit Echtzeit, Zwischenhalten, Umstiegszeiten („Knapper Umstieg“) und Ausweichfahrten
+- Fußweg-Karte bei Umstiegen, mit Absprung zu Google Maps
+- Störungsmeldungen direkt an Verbindungen und Abfahrten
 - Abfahrtstafel mit Filter nach Verkehrsmittel, aktualisiert sich alle 30 Sekunden
-- Favoriten pro Verkehrsbetrieb, gespeichert nur auf dem Gerät (Export/Import als Datei)
+- Suchoptionen: Umstiege begrenzen, entspannt umsteigen, Verkehrsmittel wählen, stufenfreie Wege
+- Favoriten pro Verkehrsbetrieb, nur auf dem Gerät gespeichert (Export/Import als Datei)
+- Farben und Logos je Verkehrsbetrieb, Hell/Dunkel, installierbar auf dem Homescreen
 - Zugang nur mit Zugangscode, ein Code pro Person, einzeln sperrbar
-- Admin-Panel mit Statistiken, Codeverwaltung und Status der Datenquellen
-- Hell/Dunkel, installierbar auf dem Homescreen
+- Admin-Panel: Statistiken, Codeverwaltung, eigene Haltestellennamen, Logos, Status der Datenquellen
 
 ## Datenquellen
 
@@ -19,61 +22,77 @@ Eine private Fahrplan-App (PWA) für mehrere Verkehrsbetriebe in einer Oberfläc
 | HVV | Transitous, später Geofox (wenn Zugangsdaten eingetragen) | Transitous |
 
 Transitous darf nur von Open-Source-Projekten ohne kommerziellen Zweck und mit wenig Last genutzt werden
-([Nutzungsrichtlinie](https://transitous.org/api/)). Deshalb ist dieser Code öffentlich, und jede Anfrage
-nennt App-Name und Kontakt-E-Mail aus `config.php`. Antworten werden in der Datenbank zwischengespeichert.
+([Nutzungsrichtlinie](https://transitous.org/api/)). Jede Anfrage nennt App-Name, Quellcode-Adresse und
+Kontakt-E-Mail aus `config.php`. Antworten werden in der Datenbank zwischengespeichert.
+
+Alle Angaben ohne Gewähr. Fahrkarten verkauft die App nicht.
 
 ## Voraussetzungen
 
-- Webhosting mit PHP 8.2 oder neuer (getestet mit 8.3, läuft auf 8.5), Erweiterungen `curl`, `pdo_mysql`, `mbstring`
+- Webhosting mit PHP 8.2 oder neuer (läuft auf 8.5), Erweiterungen `curl`, `pdo_mysql`, `mbstring`
 - Eine MySQL- oder MariaDB-Datenbank
 - HTTPS (z. B. Let's Encrypt)
 
-## Einrichtung bei Netcup (Webhosting mit WCP/Plesk)
+## Einrichtung (Beispiel: Netcup Webhosting mit Plesk)
 
-1. **Subdomain prüfen:** Im WCP unter *Websites & Domains* die Subdomain öffnen, SSL/TLS mit Let's Encrypt aktivieren
-   und unter *PHP-Einstellungen* die neueste PHP-8-Version wählen.
-2. **Dateien hochladen:** Mit dem *Dateimanager* das ZIP in den Ordner der Subdomain hochladen und dort entpacken
-   (Rechtsklick → *Extrahieren*). Danach liegen dort die Ordner `config`, `public`, `src`, `tests`.
-3. **Dokumentstamm setzen (empfohlen):** Unter *Hosting-Einstellungen* der Subdomain den Dokumentstamm auf den Unterordner
-   `public` stellen. Dann sind `config` und `src` von außen gar nicht erreichbar.
-   Geht das nicht, bleibt der Hauptordner; die mitgelieferte `.htaccess` leitet dann nach `public` um und sperrt den Rest.
-4. **Datenbank anlegen:** Unter *Datenbanken* → *Datenbank hinzufügen*: Namen vergeben, Benutzer und Passwort anlegen.
-   Notiere Datenbankname, Benutzer, Passwort und Server (meist `localhost`).
-5. **Konfiguration:** Im Ordner `config` die Datei `config.example.php` kopieren und die Kopie in `config.php` umbenennen.
-   Darin eintragen: `base_url` (z. B. `https://mobility.deinedomain.de`), `contact_email` und die Datenbank-Daten.
-6. **Installieren:** `https://deine-subdomain/install.php` aufrufen. Die Seite prüft den Server, legt die Tabellen an
-   und fragt nach deinem Admin-Code (mindestens 12 Buchstaben oder Ziffern). Danach sperrt sie sich selbst.
-7. **Anmelden:** Die App öffnen, mit dem Admin-Code anmelden. Im Menü → *Admin-Bereich* legst du Codes für Freunde an.
-8. **Aufs Handy:** Im Browser (Chrome: Menü → *Zum Startbildschirm hinzufügen*, Safari: Teilen → *Zum Home-Bildschirm*).
+1. **Dateien hochladen:** Den Inhalt des Repositorys in den Ordner der (Sub-)Domain legen, z. B. `httpdocs`.
+   Es entstehen die Ordner `config`, `public`, `src`, `tests`.
+2. **Dokumentstamm auf `public` setzen:** *Hosting und DNS → Hosting* → Dokumentstamm z. B.
+   `meinedomain.de/httpdocs/public`. So sind `config` und `src` von außen nicht erreichbar.
+3. **PHP darf eine Ebene höher lesen:** Unter *PHP* die Einstellung `open_basedir` auf
+   `{WEBSPACEROOT}{/}{:}{TMP}{/}{:}{/}var{/}lib{/}php{/}sessions` stellen (in Plesk auswählbar).
+   Sonst findet `public/api.php` den Code in `src` nicht (Fehler 500, im Protokoll „open_basedir restriction“).
+4. **SSL** aktivieren (Let's Encrypt) und eine aktuelle PHP-8-Version wählen.
+5. **Datenbank anlegen:** *Datenbanken → Datenbank hinzufügen*, mit eigenem Benutzer.
+   Liegt der Datenbankserver auf einem anderen Rechner (bei Netcup eine IP-Adresse), beim Datenbankbenutzer
+   *Remoteverbindungen zulassen von* die Adresse des Webservers eintragen. Welche das ist, zeigt `install.php`
+   bei einem Verbindungsfehler an („Access denied for user …@'10.x.x.x'“).
+6. **Konfiguration:** `config/config.example.php` nach `config/config.php` kopieren und die mit `>>>`
+   markierten Stellen ausfüllen (E-Mail, Datenbank).
+7. **Installieren:** `https://deine-domain/install.php` aufrufen. Die Seite prüft den Server, legt die Tabellen an
+   und fragt nach dem Admin-Code (mindestens 12 Buchstaben oder Ziffern). Danach sperrt sie sich selbst.
+8. **Anmelden** und im Admin-Bereich Codes für Freunde anlegen, Logos hochladen, Haltestellen umbenennen.
+9. **Aufs Handy:** im Browser „App installieren“ bzw. „Zum Startbildschirm hinzufügen“.
+
+### Stolpersteine
+
+- **Nie einen Ordner `icons` im Webroot verwenden:** Viele Apache-Server leiten `/icons/` auf ihre eigenen
+  Symbole um. Die App nutzt deshalb `app-icons`.
+- **Kartenkacheln:** Standard ist OpenStreetMap (`map_tiles` in `config.php`). Bei einem anderen Anbieter
+  auch `img-src` in `public/.htaccess` anpassen. OpenStreetMap erlaubt nur geringe Nutzung.
+
+## Updates einspielen
+
+Neue Version herunterladen und alle Dateien über die alten kopieren (z. B. mit FileZilla).
+`config/config.php` und hochgeladene Logos (`public/logos/`) sind nie im Repository und bleiben erhalten.
+Neue Datenbanktabellen legt die App beim ersten Aufruf selbst an.
 
 ## HVV Geofox später aktivieren
 
-Sobald der HVV die Zugangsdaten schickt, in `config.php` bei `geofox` `user` und `password` eintragen.
-Ab dann fragt die App für Hamburg zuerst Geofox und nutzt Transitous nur noch als Ersatz.
-Der Geofox-Adapter ist ohne Zugang ungetestet – beim ersten Einsatz einmal prüfen.
+Sobald der HVV Zugangsdaten schickt, in `config.php` bei `geofox` `user` und `password` eintragen.
+Dann fragt die App für Hamburg zuerst Geofox und nutzt Transitous als Ersatz.
+Der Geofox-Adapter ist ohne Zugang ungetestet.
 
-## Auf GitHub veröffentlichen
-
-`config/config.php` steht in `.gitignore` und wird nie hochgeladen. Sonst ist nichts Geheimes im Code:
-Zugangscodes liegen nur als Hash in der Datenbank.
-
-## Lokal testen
+## Entwicklung und Tests
 
 ```
 php tests/run.php
 ```
 
 Die Tests laufen ohne Internet und ohne MySQL (SQLite und nachgebaute Antworten der Datenquellen).
-Für eine lokale Vorschau: eine `config.php` mit `'db' => ['driver' => 'sqlite', ...]` und `'dev_fake' => true`
+Für eine lokale Vorschau: `config.php` mit `'db' => ['driver' => 'sqlite', ...]` und `'dev_fake' => true`
 anlegen und `php -S 127.0.0.1:8099 -t public` starten.
 
 ## Datenschutz
 
 Favoriten und Einstellungen bleiben im Browser. Der Server protokolliert pro Anfrage: Zugangscode, Zeit,
-Betrieb, Art der Abfrage, Datenquelle, Antwortzeit und den Namen der Start- bzw. Abfahrtshaltestelle (für die
-Statistik). Einträge werden nach 90 Tagen gelöscht (`log_retention_days`). IP-Adressen werden nur gehasht
-und nur 24 Stunden für den Schutz vor Durchprobieren von Codes gespeichert.
+Betrieb, Art der Abfrage, Datenquelle, Antwortzeit und den Namen der Start- bzw. Abfahrtshaltestelle
+(für die Statistik). Einträge werden nach 90 Tagen gelöscht (`log_retention_days`). IP-Adressen werden nur
+gehasht und höchstens 24 Stunden zum Schutz vor dem Durchprobieren von Codes gespeichert.
 
 ## Lizenz
 
-MIT, siehe `LICENSE`. Schrift Inter unter SIL Open Font License (`public/fonts/OFL-Inter.txt`).
+MIT, siehe `LICENSE`. Schrift Inter unter SIL Open Font License (`public/fonts/OFL-Inter.txt`),
+Leaflet unter BSD-2-Clause (`public/vendor/leaflet/LICENSE`).
+Mobility ist ein privates Projekt und keine offizielle App der genannten Verkehrsbetriebe. Namen und Logos der
+Verkehrsbetriebe sind Marken der jeweiligen Unternehmen und nicht Teil dieses Repositorys.

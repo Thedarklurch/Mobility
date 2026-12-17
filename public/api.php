@@ -63,7 +63,7 @@ try {
         case 'me':
             respond([
                 'user' => Auth::current(),
-                'app' => ['name' => cfg('app_name', 'Mobility'), 'version' => MOBILITY_VERSION],
+                'app' => ['name' => cfg('app_name', 'Mobility'), 'version' => MOBILITY_VERSION, 'source' => (string) cfg('source_url', 'https://github.com/Thedarklurch/Mobility')],
                 'operators' => Operators::publicList(),
                 'names' => Auth::current() ? (StopNames::map() ?: new stdClass()) : new stdClass(),
                 'map' => [
