@@ -1,0 +1,6 @@
+{"stopTimes":[
+ {"place":{"name":"Bahnhof","lat":53.5541,"lon":13.2622,"departure":"2026-12-16T16:03:00+01:00","scheduledDeparture":"2026-12-16T16:00:00+01:00","track":"2","alerts":[{"headerText":"Umleitung Linie 5","descriptionText":"Wegen Bauarbeiten in der Friedrich-Engels-Ring.","severityLevel":"WARNING"}]},
+  "mode":"BUS","realTime":true,"headsign":"Datzeberg","displayName":"Bus 5","routeShortName":"5","cancelled":false,"tripCancelled":false},
+ {"place":{"name":"Bahnhof","lat":53.5541,"lon":13.2622,"departure":"2026-12-16T16:10:00+01:00","scheduledDeparture":"2026-12-16T16:10:00+01:00"},
+  "mode":"BUS","realTime":true,"headsign":"Oststadt","displayName":"Bus 2","routeShortName":"2","cancelled":false,"tripCancelled":true}
+],"nextPageCursor":"x","previousPageCursor":"y"}

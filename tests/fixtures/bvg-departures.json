@@ -1,0 +1,5 @@
+{"departures":[
+ {"tripId":"1|1","direction":"S+U Pankow","line":{"type":"line","id":"u2","name":"U2","mode":"train","product":"subway"},"when":"2026-12-16T16:05:00+01:00","plannedWhen":"2026-12-16T16:03:00+01:00","delay":120,"platform":"1","plannedPlatform":"1",
+  "remarks":[{"type":"warning","summary":"Bauarbeiten","text":"Zwischen Alexanderplatz und Senefelderplatz Ersatzverkehr."},{"type":"hint","code":"FB","text":"Fahrradmitnahme möglich"}]},
+ {"tripId":"1|2","direction":"Hönow","line":{"type":"line","id":"u5","name":"U5","mode":"train","product":"subway"},"when":null,"plannedWhen":"2026-12-16T16:06:00+01:00","delay":null,"platform":null,"plannedPlatform":"2","cancelled":true,"remarks":[]}
+],"realtimeDataUpdatedAt":1797440000}
