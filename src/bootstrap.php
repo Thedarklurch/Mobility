@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-const MOBILITY_VERSION = '1.4.2';
+const MOBILITY_VERSION = '1.6';
 const MOBILITY_ROOT = __DIR__ . '/..';
 
 date_default_timezone_set('Europe/Berlin');
@@ -18,6 +18,7 @@ require __DIR__ . '/Providers/Transitous.php';
 require __DIR__ . '/Providers/BvgRest.php';
 require __DIR__ . '/Providers/Geofox.php';
 require __DIR__ . '/StopNames.php';
+require __DIR__ . '/Platforms.php';
 require __DIR__ . '/Transit.php';
 require __DIR__ . '/Stats.php';
 

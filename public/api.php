@@ -65,6 +65,7 @@ try {
                 'user' => Auth::current(),
                 'app' => ['name' => cfg('app_name', 'Mobility'), 'version' => MOBILITY_VERSION, 'source' => (string) cfg('source_url', 'https://github.com/Thedarklurch/Mobility')],
                 'operators' => Operators::publicList(),
+                'wide' => ['id' => 'de', 'modes' => Operators::get('de')['modes']],
                 'names' => Auth::current() ? (StopNames::map() ?: new stdClass()) : new stdClass(),
                 'map' => [
                     'tiles' => (string) cfg('map_tiles', 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'),
@@ -194,6 +195,27 @@ try {
             }
             Auth::requireAdmin();
             StopNames::delete((int) (body()['id'] ?? 0));
+            respond(['ok' => true]);
+
+        case 'admin.platforms.list':
+            Auth::requireAdmin();
+            respond(['platforms' => Platforms::all()]);
+
+        case 'admin.platforms.save':
+            if (!$isPost) {
+                respond(['error' => 'Nur POST.'], 405);
+            }
+            Auth::requireAdmin();
+            $b = body();
+            respond(['count' => Platforms::save((string) ($b['op'] ?? ''), (string) ($b['stop'] ?? ''), (string) ($b['text'] ?? ''))]);
+
+        case 'admin.platforms.delete':
+            if (!$isPost) {
+                respond(['error' => 'Nur POST.'], 405);
+            }
+            Auth::requireAdmin();
+            $b = body();
+            Platforms::delete((string) ($b['op'] ?? ''), (string) ($b['stop'] ?? ''));
             respond(['ok' => true]);
 
         case 'admin.logo.upload':

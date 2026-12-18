@@ -72,7 +72,7 @@ if ($ready && !$installed && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         $errors[] = 'Formular abgelaufen. Bitte Seite neu laden.';
     }
     if ($name === '') {
-        $errors[] = 'Bitte einen Namen für deinen Admin-Code angeben, z. B. „Mein Handy“.';
+        $errors[] = 'Bitte deinen Namen angeben, z. B. deinen Vornamen oder Nicknamen.';
     }
     if (strlen(Auth::normalize($code)) < 12) {
         $errors[] = 'Der Admin-Code braucht mindestens 12 Buchstaben oder Ziffern.';
@@ -114,7 +114,7 @@ li:last-child{border:0}
 small{color:#5D6658;display:block}
 label{display:block;font-weight:600;margin:14px 0 6px}
 input{width:100%;box-sizing:border-box;height:48px;border:1px solid #C9D1C2;border-radius:12px;padding:0 14px;font-size:16px}
-button,.btn{display:inline-block;margin-top:18px;height:50px;padding:0 24px;border:0;border-radius:999px;background:#2E5E1F;color:#fff;font-size:16px;font-weight:700;text-decoration:none;line-height:50px}
+button,.btn{display:inline-block;margin-top:18px;height:50px;padding:0 24px;border:0;border-radius:999px;background:#7BD0DA;color:#0E2A2E;font-size:16px;font-weight:700;text-decoration:none;line-height:50px}
 .err{background:#FBE4E2;color:#8C1D18;border-radius:12px;padding:10px 14px;margin:8px 0}
 </style>
 </head>
@@ -152,8 +152,8 @@ button,.btn{display:inline-block;margin-top:18px;height:50px;padding:0 24px;bord
     <p>Mit diesem Code meldest du dich an und kommst ins Admin-Panel. Mindestens 12 Buchstaben oder Ziffern; Groß- und Kleinschreibung, Leer- und Sonderzeichen werden ignoriert. Notier ihn dir gut, er wird nur verschlüsselt gespeichert.</p>
     <?php foreach ($errors as $err): ?><div class="err"><?= e($err) ?></div><?php endforeach; ?>
     <input type="hidden" name="csrf" value="<?= e($_SESSION['install_csrf']) ?>">
-    <label for="name">Name des Codes</label>
-    <input id="name" name="name" maxlength="60" placeholder="z. B. Mein Handy" value="<?= e((string) ($_POST['name'] ?? '')) ?>" required>
+    <label for="name">Dein Name</label>
+    <input id="name" name="name" maxlength="60" placeholder="z. B. Vorname oder Nickname" value="<?= e((string) ($_POST['name'] ?? '')) ?>" required>
     <label for="code">Admin-Code</label>
     <input id="code" name="code" type="password" minlength="12" required>
     <label for="code2">Admin-Code wiederholen</label>

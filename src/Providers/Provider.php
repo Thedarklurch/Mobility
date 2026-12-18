@@ -101,12 +101,21 @@ abstract class Provider
             $text = '';
         }
         $url = ($url !== null && preg_match('#^https://#', $url)) ? $url : null;
+        if ($severity !== 'severe' && self::soundsLikeCancellation($title . ' ' . $text)) {
+            $severity = 'severe'; // Ausfälle immer rot anzeigen, auch wenn die Quelle sie nur als Hinweis führt
+        }
         return [
             'title' => mb_substr($title, 0, 200),
             'text' => mb_substr($text, 0, 1500),
             'severity' => in_array($severity, ['info', 'warning', 'severe'], true) ? $severity : 'info',
             'url' => $url,
         ];
+    }
+
+    /** Erkennt Meldungen über Ausfälle ("fällt aus", "entfällt", "Zugausfall", "kein Busverkehr" …). */
+    public static function soundsLikeCancellation(string $s): bool
+    {
+        return (bool) preg_match('/f(ä|ae)ll(t|en)\b[^.!?]{0,60}?\baus\b|\bentf(ä|ae)ll(t|en)\b|ausf(a|ä|ae)ll|\bausgefallen\b|\bkein(en)?\s+(zug|bus|bahn|s-bahn|u-bahn|tram|straßenbahn|fähr)[a-zß-]*verkehr|\beingestellt\b/iu', $s);
     }
 
     /** Fügt Meldungen ohne Doppelte zusammen. */

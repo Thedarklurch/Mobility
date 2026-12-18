@@ -1,35 +1,47 @@
 <?php
 declare(strict_types=1);
 
-/** v6.bvg.transport.rest: inoffizielle, freie Schnittstelle zur BVG-Auskunft (mit Echtzeit). */
+/**
+ * transport.rest: inoffizielle, freie Schnittstellen (mit Echtzeit), gleicher Aufbau für BVG und VBB.
+ *   v6.bvg.transport.rest  → BVG-Auskunft (Berlin)
+ *   v6.vbb.transport.rest  → VBB-Auskunft (Berlin und Brandenburg)
+ */
 final class BvgRest extends Provider
 {
-    private const BASE = 'https://v6.bvg.transport.rest';
+    public function __construct(
+        private readonly string $base = 'https://v6.bvg.transport.rest',
+        private readonly string $pid = 'bvgrest',
+        private readonly string $pfx = 'bvg:',
+        private readonly string $label = 'BVG',
+    ) {
+    }
 
     public function id(): string
     {
-        return 'bvgrest';
+        return $this->pid;
     }
 
     public function prefix(): string
     {
-        return 'bvg:';
+        return $this->pfx;
     }
 
     public function attribution(): array
     {
-        return [['label' => 'v6.bvg.transport.rest', 'url' => 'https://v6.bvg.transport.rest/']];
+        $host = (string) parse_url($this->base, PHP_URL_HOST);
+        return [['label' => $host, 'url' => $this->base . '/']];
     }
 
     public function searchStops(array $op, string $query): array
     {
-        $data = Http::getJson(self::BASE . '/locations', [
+        $data = Http::getJson($this->base . '/locations', [
             'query' => $query, 'results' => 8, 'stops' => true,
             'addresses' => false, 'poi' => false, 'language' => 'de',
         ]);
         $stops = [];
         foreach ($data as $loc) {
-            if (!is_array($loc) || ($loc['type'] ?? '') !== 'stop' || empty($loc['id'])) {
+            // BVG liefert "stop", die VBB-Auskunft für größere Bahnhöfe "station"
+            if (!is_array($loc) || !in_array($loc['type'] ?? '', ['stop', 'station'], true) || empty($loc['id'])) {
                 continue;
             }
             $stops[] = $this->mapStop($loc);
@@ -44,7 +56,7 @@ final class BvgRest extends Provider
         if ($time !== null) {
             $q['when'] = self::iso($time);
         }
-        $data = Http::getJson(self::BASE . '/stops/' . rawurlencode($id) . '/departures', $q);
+        $data = Http::getJson($this->base . '/stops/' . rawurlencode($id) . '/departures', $q);
         $list = $data['departures'] ?? (array_is_list($data) ? $data : []);
         $out = [];
         foreach ($list as $d) {
@@ -91,7 +103,7 @@ final class BvgRest extends Provider
                 $q[$product] = in_array($mode, $opts['modes'], true);
             }
         }
-        $data = Http::getJson(self::BASE . '/journeys', $q, [], 20);
+        $data = Http::getJson($this->base . '/journeys', $q, [], 20);
         $out = [];
         foreach ($data['journeys'] ?? [] as $j) {
             $legs = [];
@@ -164,10 +176,32 @@ final class BvgRest extends Provider
         return [
             'id' => $this->prefix() . $loc['id'],
             'name' => (string) ($loc['name'] ?? ''),
-            'place' => 'Berlin',
+            'place' => self::placeOf((string) ($loc['name'] ?? ''), (float) ($loc['location']['latitude'] ?? 0), (float) ($loc['location']['longitude'] ?? 0)),
             'lat' => (float) ($loc['location']['latitude'] ?? 0),
             'lon' => (float) ($loc['location']['longitude'] ?? 0),
         ];
+    }
+
+    /**
+     * Ort einer Haltestelle aus ihrem Namen:
+     *   "Potsdam, Pirschheide Bhf"          → Potsdam
+     *   "S+U Potsdamer Platz Bhf (Berlin)"  → Berlin
+     *   "S+U Alexanderplatz"                → Berlin, wenn sie im Berliner Stadtgebiet liegt, sonst kein Ort
+     */
+    public static function placeOf(string $name, float $lat, float $lon): ?string
+    {
+        if (preg_match('/\(([^()]{2,40})\)\s*$/u', $name, $m)) {
+            return trim($m[1]);
+        }
+        $plain = (string) preg_replace('/^(S\+U|S|U)\s+/u', '', trim($name));
+        if (preg_match('/^([^,]{2,40}),\s*\S/u', $plain, $m)) {
+            return trim($m[1]);
+        }
+        // grob das Berliner Stadtgebiet (ohne Potsdam, Teltow und andere Nachbarorte, die ohnehin "Ort, …" heißen)
+        if ($lat >= 52.338 && $lat <= 52.676 && $lon >= 13.090 && $lon <= 13.761) {
+            return 'Berlin';
+        }
+        return null;
     }
 
     /** Findet für eine fremde Haltestelle die nächste BVG-Haltestelle. */
@@ -177,13 +211,13 @@ final class BvgRest extends Provider
             return $this->rawId($stop['id']);
         }
         if (!self::hasCoords($stop)) {
-            throw new ProviderError('Haltestelle für BVG unbekannt');
+            throw new ProviderError("Haltestelle für {$this->label} unbekannt");
         }
-        $near = Http::getJson(self::BASE . '/locations/nearby', [
+        $near = Http::getJson($this->base . '/locations/nearby', [
             'latitude' => $stop['lat'], 'longitude' => $stop['lon'], 'results' => 1, 'distance' => 300,
         ]);
         if (empty($near[0]['id'])) {
-            throw new ProviderError('Keine BVG-Haltestelle in der Nähe gefunden');
+            throw new ProviderError("Keine {$this->label}-Haltestelle in der Nähe gefunden");
         }
         return (string) $near[0]['id'];
     }
@@ -200,7 +234,7 @@ final class BvgRest extends Provider
                 "$key.address" => $stop['name'] ?? 'Ort',
             ];
         }
-        throw new ProviderError('Haltestelle für BVG unbekannt');
+        throw new ProviderError("Haltestelle für {$this->label} unbekannt");
     }
 
     /** Koordinaten eines Ortes (Haltestelle: location.latitude, Adresse: latitude). */

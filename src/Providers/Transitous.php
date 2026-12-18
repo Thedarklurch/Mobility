@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-/** Transitous (MOTIS 2): deutschlandweit, Grundlage für neu.sw, RSAG und vorerst HVV. */
+/** Transitous (MOTIS 2): deutschlandweit, Grundlage für neu.sw, VVW, VRS und vorerst HVV. */
 final class Transitous extends Provider
 {
     private const BASE = 'https://api.transitous.org';
@@ -27,32 +27,32 @@ final class Transitous extends Provider
 
     public function searchStops(array $op, string $query): array
     {
+        $wide = !empty($op['wide']);
         // Transitous gewichtet den Ort kaum. Darum zuerst mit Stadtnamen suchen, dann ohne, und nach Entfernung filtern.
+        // Deutschlandweit gibt es weder Stadt noch Umkreis: Der Ort steht dann als "place" unter dem Namen.
+        $city = $wide ? '' : ($op['searchCity'] ?? $op['city']);
         $texts = [];
-        if (mb_stripos($query, $op['city']) === false) {
-            $texts[] = $query . ' ' . $op['city'];
+        if (!$wide && $city !== '' && mb_stripos($query, $city) === false) {
+            $texts[] = $query . ' ' . $city;
         }
         $texts[] = $query;
         $stops = [];
         foreach ($texts as $text) {
-            $data = Http::getJson(self::BASE . '/api/v1/geocode', [
-                'text' => $text,
-                'type' => 'STOP',
-                'place' => $op['lat'] . ',' . $op['lon'],
-                'placeBias' => 10,
-                'numResults' => 40,
-                'language' => 'de',
-            ]);
+            $q = ['text' => $text, 'type' => 'STOP', 'numResults' => 40, 'language' => 'de'];
+            if (!$wide) {
+                $q += ['place' => $op['lat'] . ',' . $op['lon'], 'placeBias' => 10];
+            }
+            $data = Http::getJson(self::BASE . '/api/v1/geocode', $q);
             foreach ($data as $m) {
                 if (!is_array($m) || !isset($m['id'], $m['name'], $m['lat'], $m['lon']) || isset($stops[$m['id']])) {
                     continue;
                 }
-                if (self::distanceKm($op['lat'], $op['lon'], (float) $m['lat'], (float) $m['lon']) > $op['radiusKm']) {
+                if (!$wide && self::distanceKm($op['lat'], $op['lon'], (float) $m['lat'], (float) $m['lon']) > $op['radiusKm']) {
                     continue;
                 }
                 $stops[$m['id']] = [
                     'id' => $this->prefix() . $m['id'],
-                    'name' => self::shortName((string) $m['name'], $op['city']),
+                    'name' => $wide ? (string) $m['name'] : self::shortName((string) $m['name'], $city),
                     'place' => self::areaName($m['areas'] ?? []),
                     'lat' => (float) $m['lat'],
                     'lon' => (float) $m['lon'],
@@ -278,7 +278,11 @@ final class Transitous extends Provider
             $sev = match ($a['severityLevel'] ?? '') {
                 'SEVERE' => 'severe',
                 'WARNING' => 'warning',
-                default => in_array($a['effect'] ?? '', ['NO_SERVICE', 'SIGNIFICANT_DELAYS', 'DETOUR', 'STOP_MOVED'], true) ? 'warning' : 'info',
+                default => match ($a['effect'] ?? '') {
+                    'NO_SERVICE' => 'severe',
+                    'SIGNIFICANT_DELAYS', 'DETOUR', 'STOP_MOVED', 'REDUCED_SERVICE' => 'warning',
+                    default => 'info',
+                },
             };
             $out[] = self::alert((string) ($a['headerText'] ?? ''), (string) ($a['descriptionText'] ?? ''), $sev, $a['url'] ?? null);
         }
@@ -300,13 +304,32 @@ final class Transitous extends Provider
         return false;
     }
 
-    private static function areaName(array $areas): string
+    /**
+     * Ort einer Haltestelle aus den Verwaltungsgebieten von Transitous.
+     * Bevorzugt die Gemeinde (Ebene 8), sonst eine kreisfreie Stadt (Ebene 6). Nie das Bundesland
+     * und nie einen Landkreis: "Landkreis Rostock" würde bei Güstrow fälschlich "Rostock" ergeben.
+     */
+    public static function areaName(array $areas): string
     {
+        $byLevel = [];
         foreach ($areas as $a) {
-            if (!empty($a['default'])) {
-                return (string) $a['name'];
+            if (!is_array($a) || empty($a['name']) || !isset($a['adminLevel'])) {
+                continue;
+            }
+            $byLevel[(int) $a['adminLevel']] ??= (string) $a['name'];
+        }
+        $name = $byLevel[8] ?? null;
+        if ($name === null && isset($byLevel[6]) && !preg_match('/^(Landkreis|Kreis|Rhein-|Region)\b/u', $byLevel[6]) && !preg_match('/kreis$/u', $byLevel[6])) {
+            $name = $byLevel[6]; // kreisfreie Stadt, z. B. Rostock oder Köln
+        }
+        if ($name === null) {
+            // ältere Antworten ohne Ebenen: das als Standard markierte Gebiet, wenn es kein Kreis und kein Land ist
+            foreach ($areas as $a) {
+                if (!empty($a['default']) && !isset($a['adminLevel']) && !preg_match('/kreis|^Region\b/iu', (string) ($a['name'] ?? ''))) {
+                    $name = (string) $a['name'];
+                }
             }
         }
-        return isset($areas[0]['name']) ? (string) $areas[0]['name'] : '';
+        return $name === null ? '' : (string) preg_replace('/^(Hansestadt|Universitäts- und Hansestadt|Stadt)\s+/u', '', $name);
     }
 }

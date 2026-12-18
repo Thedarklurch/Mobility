@@ -1,0 +1,104 @@
+{
+  "versions": [
+    {
+      "version": "1.6",
+      "sections": [
+        {
+          "title": "Neu",
+          "items": [
+            "Fahrten merken: Tippe bei einer Verbindung auf das Lesezeichen oben rechts. Alle gemerkten Fahrten findest du im Menü unter „Gemerkte Fahrten“.",
+            "„Deine nächste Fahrt“ auf der Startseite: die nächste gemerkte Fahrt mit Countdown. Ein Tipp darauf zeigt den Fahrtverlauf mit aktueller Echtzeit.",
+            "Unterwegs zeigt der Fahrtverlauf, wo du ungefähr bist: Die gefahrene Strecke ist grau, und ein Punkt markiert die aktuelle Position mit dem nächsten Halt."
+          ]
+        }
+      ]
+    },
+    {
+      "version": "1.5.1",
+      "sections": [
+        {
+          "title": "Verbessert",
+          "items": [
+            "Deutschlandweit hat jetzt eine eigene Farbe, Cyan. So sieht man sofort, dass überall gesucht wird."
+          ]
+        },
+        {
+          "title": "Behoben",
+          "items": [
+            "Unter den Haltestellen steht wieder der richtige Ort. Bisher stand bei BVG und VBB immer „Berlin“, auch in Potsdam, und bei VVW oft „Rostock“, auch in Güstrow oder Bad Doberan.",
+            "VBB findet jetzt auch große Bahnhöfe wie Berlin Hauptbahnhof. Findet die VBB-Auskunft gar nichts, sucht die App zusätzlich bei Transitous."
+          ]
+        }
+      ]
+    },
+    {
+      "version": "1.5",
+      "sections": [
+        {
+          "title": "Neu",
+          "items": [
+            "Umschalter „Vor Ort | Deutschlandweit“ im Menü: Verbindungen zwischen allen Städten, auch mit Fernverkehr.",
+            "Deutschlandweit hat eigene Favoriten und lässt sich in den Einstellungen als Start wählen.",
+            "Neuer Verkehrsbetrieb VBB (Berlin & Brandenburg): ganz Brandenburg mit Potsdam, Cottbus, Frankfurt (Oder) und mehr. Die BVG für Berlin bleibt wie gehabt.",
+            "Nach einem Update zeigt die App einmal, was neu ist. Im Menü unter „Was ist neu“ steht der ganze Verlauf, und in den Einstellungen lässt sich das Fenster abschalten.",
+            "Neue Einstellungen: Ansicht beim Start (Suche oder Abfahrten), Schriftgröße, Abfahrtszeiten als Minuten oder Uhrzeit, „Zuletzt gesucht“ leeren und alle Daten auf dem Gerät löschen. „Favoriten sichern“ ist jetzt auch dort zu finden.",
+            "Filterleiste über den Verbindungen: „Alle“, „Schnellste“ und „Direkt“ bzw. „Wenigste Umstiege“, jeweils mit Anzahl."
+          ]
+        },
+        {
+          "title": "Verbessert",
+          "items": [
+            "Störungen hängen als farbige Lasche unter der Verbindung: gelb bei Störungen, rot bei Ausfällen, blau bei Hinweisen.",
+            "neu.sw: Die Bussteige werden jetzt richtig angezeigt.",
+            "Die Zurück-Geste schließt erst offene Fenster und führt dann zur Suche.",
+            "Statt der Betriebs-Leiste steht über der Überschrift nur noch das Gebiet, zum Beispiel „Rostock & Umgebung“. Ein Tipp auf das „i“ zeigt, welche Orte dazugehören. Gewechselt wird über das Menü, das Logo bleibt.",
+            "Neue Grundfarbe Cyan statt Grün, zum Beispiel bei der Anmeldung. Wo ein Verkehrsbetrieb gewählt ist, bleiben seine Farben.",
+            "VVW ist jetzt blau, VRS grün und VBB rot, passend zu ihren Logos.",
+            "Ausfälle sieht man direkt an der Verbindung: Die betroffene Linie ist durchgestrichen, und darunter steht zum Beispiel „Bus 2 fällt aus · ab Marktplatz 11:28“. Aufgeklappt sind entfallende Halte gleich sichtbar. Entfällt nur ein Zwischenhalt, an dem du weder ein- noch aussteigst, ist der Hinweis gelb statt rot."
+          ]
+        }
+      ]
+    },
+    {
+      "version": "1.4.3",
+      "sections": [
+        {
+          "title": "Geändert",
+          "items": [
+            "Rostock: Aus RSAG wird VVW (Verkehrsverbund Warnow). Das Gebiet ist größer und umfasst jetzt auch den Landkreis Rostock.",
+            "Köln: Aus KVB wird VRS (Verkehrsverbund Rhein-Sieg). Das Gebiet ist größer und umfasst jetzt auch Leverkusen und die Orte drumherum."
+          ]
+        },
+        {
+          "title": "Behoben",
+          "items": [
+            "Die Haltestellensuche in Rostock und Köln findet wieder passende Treffer."
+          ]
+        }
+      ]
+    },
+    {
+      "version": "bis 1.4",
+      "sections": [
+        {
+          "title": "Grundfunktionen",
+          "items": [
+            "Verbindungssuche mit Echtzeit, Zwischenhalten, Umstiegszeiten und Ausweichfahrten.",
+            "Abfahrtstafel, die sich alle 30 Sekunden aktualisiert.",
+            "Störungsmeldungen an Verbindungen und Abfahrten.",
+            "Fußweg-Karte bei Umstiegen, mit Absprung zu Google Maps.",
+            "Suchoptionen für Umstiege, Verkehrsmittel und stufenfreie Wege.",
+            "Favoriten pro Verkehrsbetrieb, nur auf dem Gerät gespeichert.",
+            "Farben und Logos je Verkehrsbetrieb, Hell und Dunkel, installierbar auf dem Homescreen."
+          ]
+        },
+        {
+          "title": "Hinweis",
+          "items": [
+            "„Was ist neu“ gibt es erst seit Version 1.5. Darum sind die Versionen davor hier nur zusammengefasst."
+          ]
+        }
+      ]
+    }
+  ]
+}

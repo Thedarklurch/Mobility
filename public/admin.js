@@ -63,6 +63,17 @@
     return d;
   }
 
+  /** Kam man aus der App, geht „Zur App“ im Verlauf zurück, statt die App ein zweites Mal zu öffnen. */
+  function backToApp(e) {
+    try {
+      const ref = document.referrer ? new URL(document.referrer) : null;
+      if (ref && ref.origin === location.origin && !ref.pathname.endsWith('admin.html') && history.length > 1) {
+        e.preventDefault();
+        history.back();
+      }
+    } catch { /* normaler Link */ }
+  }
+
   async function load() {
     try {
       data = await api('admin.stats', { query: { days } });
@@ -70,7 +81,7 @@
     } catch (e) {
       root.replaceChildren(h('div', { class: 'box' }, h('h1', {}, 'Admin-Panel'),
         h('div', { class: 'err' }, e.status === 401 || e.status === 403 ? 'Bitte melde dich in der App mit einem Admin-Code an.' : e.message),
-        h('a', { href: './', class: 'btn', style: 'display:inline-flex;align-items:center;justify-content:center;text-decoration:none;align-self:flex-start' }, 'Zur App')));
+        h('a', { href: './', onclick: backToApp, class: 'btn', style: 'display:inline-flex;align-items:center;justify-content:center;text-decoration:none;align-self:flex-start' }, 'Zur App')));
     }
   }
 
@@ -85,7 +96,7 @@
           [[1, 'Heute'], [7, '7 Tage'], [30, '30 Tage']].map(([d, l]) =>
             h('button', { class: 'chip', 'aria-pressed': days === d ? 'true' : 'false', onclick: () => { days = d; load(); } }, l)),
           h('button', { class: 'chip', onclick: load }, 'Aktualisieren'),
-          h('a', { class: 'chip', href: './' }, 'Zur App'))),
+          h('a', { class: 'chip', href: './', onclick: backToApp }, 'Zur App'))),
       h('section', { class: 'kpis' },
         kpi('Anfragen heute', nf.format(k.today), diff === null ? `${nf.format(k.rangeTotal)} im Zeitraum` : `${diff >= 0 ? '+' : ''}${diff} % ggü. gestern`, diff !== null && diff >= 0 ? 'up' : ''),
         kpi('Aktive Codes', `${k.activeCodes} von ${k.totalCodes}`, k.totalCodes - k.activeCodes ? `${k.totalCodes - k.activeCodes} gesperrt` : 'alle aktiv'),
@@ -103,6 +114,7 @@
         h('section', { class: 'box narrow' }, h('h2', {}, 'Top-Haltestellen'), topStops())),
       codesBox(),
       namesBox(),
+      platformsBox(),
       logosBox(),
       h('div', { class: 'wrap' },
         h('section', { class: 'box wide' }, h('h2', {}, 'Datenquellen (letzte 24 Stunden)'), data.providers.map(source)),
@@ -160,6 +172,7 @@
       h('td', { class: 'num' }, c.limited ? nf.format(c.limited) : '–'),
       h('td', {}, h('span', { class: 'tag ' + (c.active ? 'on' : 'off') }, c.active ? 'Aktiv' : 'Gesperrt')),
       h('td', {}, h('div', { class: 'acts' },
+        h('button', { class: 'mini', onclick: () => renameCode(c) }, 'Umbenennen'),
         h('button', { class: 'mini', onclick: () => setActive(c, !c.active) }, c.active ? 'Sperren' : 'Entsperren'),
         h('button', { class: 'mini danger', onclick: () => remove(c), 'aria-label': `Code ${c.name} löschen` }, 'Löschen')))));
     return h('section', { class: 'box' },
@@ -171,11 +184,17 @@
           h('th', { scope: 'col', style: 'width:22%' }, 'NAME'), h('th', { scope: 'col', style: 'width:12%' }, 'ERSTELLT'),
           h('th', { scope: 'col', style: 'width:14%' }, 'ZULETZT AKTIV'), h('th', { scope: 'col', style: 'width:14%;text-align:right' }, `ANFRAGEN (${days === 1 ? 'HEUTE' : days + ' T.'})`),
           h('th', { scope: 'col', style: 'width:10%;text-align:right' }, 'LIMIT'), h('th', { scope: 'col', style: 'width:10%' }, 'STATUS'),
-          h('th', { scope: 'col', style: 'width:18%;text-align:right' }, 'AKTION'))),
+          h('th', { scope: 'col', style: 'width:24%;text-align:right' }, 'AKTION'))),
         h('tbody', {}, rows))));
   }
+  async function renameCode(c) {
+    const name = prompt('Neuer Name für diesen Zugang (z. B. der Name der Person):', c.name);
+    if (name === null || !name.trim() || name.trim() === c.name) return;
+    try { await api('admin.code.update', { body: { id: c.id, name: name.trim() } }); toast(`Umbenannt in „${name.trim()}“`); load(); }
+    catch (e) { toast(e.message); }
+  }
   async function setActive(c, active) {
-    try { await api('admin.code.update', { body: { id: c.id, active } }); toast(active ? `„${c.name}“ entsperrt` : `„${c.name}“ gesperrt, alle Geräte abgemeldet`); load(); }
+    try { await api('admin.code.update', { body: { id: c.id, active } }); toast(active ? `${c.name} entsperrt` : `${c.name} gesperrt, alle Geräte abgemeldet`); load(); }
     catch (e) { toast(e.message); }
   }
   async function remove(c) {
@@ -192,14 +211,95 @@
   let ops = [];
   async function loadNames() {
     try {
-      const [n, me] = await Promise.all([api('admin.names.list'), ops.length ? null : api('me')]);
+      const [n, me, pl] = await Promise.all([api('admin.names.list'), ops.length ? null : api('me'), api('admin.platforms.list')]);
       names = n.names;
+      platforms = pl.platforms;
       if (me) ops = me.operators;
       const box = document.getElementById('names-box');
       if (box) box.replaceWith(namesBox());
+      const pb = document.getElementById('platforms-box');
+      if (pb) pb.replaceWith(platformsBox());
       const lb = document.getElementById('logos-box');
       if (lb) lb.replaceWith(logosBox());
     } catch (e) { toast(e.message); }
+  }
+  let platforms = [];
+  /** Eigene Bussteige je Haltestelle (z. B. Neubrandenburg Bahnhof: A–E). */
+  function platformsBox() {
+    const rows = platforms.map(p => h('tr', {},
+      h('td', {}, opName(p.op)),
+      h('th', { scope: 'row', style: 'font-weight:700' }, p.stop),
+      h('td', { style: 'white-space:pre-line' }, p.text),
+      h('td', {}, h('div', { class: 'acts' },
+        h('button', { class: 'mini', onclick: () => platformDialog(p) }, 'Ändern'),
+        h('button', { class: 'mini danger', 'aria-label': `Bussteige von ${p.stop} entfernen`, onclick: async () => {
+          if (!confirm(`Bussteige von „${p.stop}“ entfernen?`)) return;
+          await api('admin.platforms.delete', { body: { op: p.op, stop: p.stop } }); toast('Entfernt'); loadNames();
+        } }, 'Entfernen')))));
+    return h('section', { class: 'box', id: 'platforms-box' },
+      h('div', { class: 'boxhead' },
+        h('div', {}, h('h2', {}, 'Bussteige'), h('span', {}, 'Welche Linie an einer Haltestelle von welchem Bussteig fährt. Gilt für Abfahrten und Verbindungen. Bei neu.sw werden die Nummern aus den Fahrplandaten ausgeblendet, weil es sie vor Ort nicht gibt.')),
+        h('button', { class: 'btn', style: 'height:44px;font-size:15px', onclick: () => platformDialog(null) }, '+ Bussteige eintragen')),
+      platforms.length
+        ? h('div', { class: 'tablebox' }, h('table', { class: 'codes', style: 'min-width:560px' },
+            h('thead', {}, h('tr', {},
+              h('th', { scope: 'col', style: 'width:14%' }, 'BETRIEB'), h('th', { scope: 'col', style: 'width:30%' }, 'HALTESTELLE'),
+              h('th', { scope: 'col', style: 'width:30%' }, 'BUSSTEIGE'), h('th', { scope: 'col', style: 'width:26%;text-align:right' }, 'AKTION'))),
+            h('tbody', {}, rows)))
+        : h('p', { class: 'hint' }, 'Noch keine Bussteige eingetragen.'));
+  }
+  function platformDialog(preset) {
+    let chosen = preset ? preset.stop : null;
+    const opSel = h('select', { id: 'pl-op' }, ops.map(o => h('option', { value: o.id }, `${o.name} (${o.city})`)));
+    opSel.value = preset ? preset.op : 'neusw';
+    const q = h('input', { type: 'text', id: 'pl-q', placeholder: 'Haltestelle suchen, z. B. Bahnhof', autocomplete: 'off' });
+    const results = h('div', { class: 'picklist', style: 'margin:0' });
+    const stopLbl = h('p', { style: 'margin:0;font-weight:700' });
+    const text = h('textarea', { id: 'pl-text', rows: '6', style: 'width:100%;font:inherit;font-size:16px;padding:12px;border-radius:14px;border:1px solid var(--line2);background:var(--field);color:var(--text)' });
+    text.placeholder = 'A: 1, 9\nB: 5, 6\nC: 4, 8\nD: 2, 22\nE: 10, 11';
+    if (preset) text.value = preset.text;
+    const form = h('div', { class: preset ? '' : 'hidden', style: 'display:flex;flex-direction:column;gap:12px' },
+      stopLbl,
+      h('label', { for: 'pl-text', style: 'font-weight:700' }, 'Bussteige, eine Zeile je Bussteig'),
+      text,
+      h('p', { class: 'hint', style: 'margin:0' }, 'Schreibweise: Bussteig, Doppelpunkt, Linien mit Komma. Ein leeres Feld entfernt alle Bussteige dieser Haltestelle.'),
+      h('button', { class: 'btn', onclick: async () => {
+        if (!chosen) return;
+        try {
+          const r = await api('admin.platforms.save', { body: { op: opSel.value, stop: chosen, text: text.value } });
+          toast(r.count ? `${r.count} Linien gespeichert` : 'Bussteige entfernt'); dlg.remove(); loadNames();
+        } catch (e) { toast(e.message); }
+      } }, 'Speichern'));
+    const choose = name => {
+      chosen = name;
+      stopLbl.textContent = `Haltestelle: ${name}`;
+      form.classList.remove('hidden'); results.replaceChildren();
+      text.focus();
+    };
+    if (preset) choose(preset.stop);
+    let timer = null;
+    q.addEventListener('input', () => {
+      clearTimeout(timer);
+      if (q.value.trim().length < 2) { results.replaceChildren(); return; }
+      timer = setTimeout(async () => {
+        try {
+          const r = await api('stops', { query: { op: opSel.value, q: q.value.trim() } });
+          results.replaceChildren(...r.stops.map(s => h('button', { class: 'pickitem', onclick: () => choose(s.origName || s.name) },
+            h('span', {}, h('b', {}, s.name), h('span', {}, s.origName ? `Original: ${s.origName}` : (s.place || ''))))));
+          if (!r.stops.length) results.replaceChildren(h('p', { class: 'hint' }, 'Nichts gefunden.'));
+        } catch (e) { toast(e.message); }
+      }, 300);
+    });
+    opSel.onchange = () => { q.dispatchEvent(new Event('input')); };
+    const dlg = h('div', { class: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Bussteige eintragen' },
+      h('div', { class: 'inner' },
+        h('div', { class: 'sheethead' }, h('button', { class: 'iconbtn', 'aria-label': 'Schließen', onclick: () => dlg.remove() }, '←'), h('h2', {}, 'Bussteige eintragen')),
+        h('div', { class: 'pane' },
+          h('div', { class: 'formrow' }, h('label', { for: 'pl-op', style: 'font-weight:700' }, 'Verkehrsbetrieb'), opSel),
+          h('div', { class: 'formrow' }, h('label', { for: 'pl-q', style: 'font-weight:700' }, 'Haltestelle'), q),
+          results, form)));
+    document.body.append(dlg);
+    (preset ? text : q).focus();
   }
   function opName(id) { const o = ops.find(x => x.id === id); return o ? o.name : id; }
   function namesBox() {
@@ -311,6 +411,7 @@
 
   function createDialog() {
     const name = h('input', { type: 'text', id: 'nc-name', maxlength: '60', placeholder: 'z. B. Max' });
+    const nameHint = h('p', { class: 'hint' }, 'Erscheint in der App als „Angemeldet als …“ und in der Statistik.');
     const admin = h('input', { type: 'checkbox', id: 'nc-admin' });
     const out = h('div');
     const btn = h('button', { class: 'btn', onclick: async () => {
@@ -331,7 +432,7 @@
       h('div', { class: 'inner' },
         h('div', { class: 'sheethead' }, h('button', { class: 'iconbtn', 'aria-label': 'Schließen', onclick: () => dlg.remove() }, '←'), h('h2', {}, 'Neuen Code anlegen')),
         h('div', { class: 'pane' },
-          h('div', { class: 'formrow' }, h('label', { for: 'nc-name', style: 'font-weight:700' }, 'Für wen ist der Code?'), name),
+          h('div', { class: 'formrow' }, h('label', { for: 'nc-name', style: 'font-weight:700' }, 'Name der Person'), name, nameHint),
           h('label', { class: 'check', for: 'nc-admin' }, admin, 'Admin-Rechte (darf dieses Panel sehen)'),
           btn, out)));
     dlg.addEventListener('keydown', e => { if (e.key === 'Escape') dlg.remove(); });

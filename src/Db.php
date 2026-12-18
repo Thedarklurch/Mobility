@@ -139,6 +139,14 @@ final class Db
                 lon DOUBLE NULL,
                 created_at INT NOT NULL
             )$tail",
+            "CREATE TABLE IF NOT EXISTS stop_platforms (
+                id $pk,
+                op VARCHAR(16) NOT NULL,
+                stop_name VARCHAR(120) NOT NULL,
+                line VARCHAR(20) NOT NULL,
+                platform VARCHAR(10) NOT NULL,
+                created_at INT NOT NULL
+            )$tail",
             "CREATE TABLE IF NOT EXISTS login_attempts (
                 id $pk,
                 ip_hash CHAR(64) NOT NULL,
@@ -156,6 +164,7 @@ final class Db
             ['login_attempts', 'idx_login_ip_ts', 'ip_hash, ts'],
             ['sessions', 'idx_sessions_code', 'code_id'],
             ['stop_names', 'idx_stop_names_op', 'op'],
+            ['stop_platforms', 'idx_stop_platforms_op', 'op, stop_name'],
         ];
         foreach ($indexes as [$table, $name, $cols]) {
             try {

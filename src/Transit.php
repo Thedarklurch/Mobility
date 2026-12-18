@@ -12,6 +12,7 @@ final class Transit
         return self::$providers[$id] ??= match ($id) {
             'transitous' => new Transitous(),
             'bvgrest' => new BvgRest(),
+            'vbbrest' => new BvgRest('https://v6.vbb.transport.rest', 'vbbrest', 'vbb:', 'VBB'),
             'geofox' => new Geofox(),
             default => throw new LogicException("Unbekannte Datenquelle $id"),
         };
@@ -22,6 +23,7 @@ final class Transit
         return match ($id) {
             'transitous' => 'Transitous',
             'bvgrest' => 'v6.bvg.transport.rest',
+            'vbbrest' => 'v6.vbb.transport.rest',
             'geofox' => 'Geofox (HVV)',
             default => $id,
         };
@@ -52,9 +54,9 @@ final class Transit
         $stop = self::cleanStop($stop);
         $ttl = $time === null ? 30 : 120;
         $timeKey = $time === null ? 'now:' . intdiv(time(), 30) : (string) $time;
-        return StopNames::apply($op['id'], self::run($user, $op, 'departures', self::ordered($op, [$stop]), $stop['name'], $ttl,
+        return StopNames::apply($op['id'], Platforms::departures($op['id'], $stop, self::run($user, $op, 'departures', self::ordered($op, [$stop]), $stop['name'], $ttl,
             fn (Provider $p) => ['departures' => $p->departures($op, $stop, $time)],
-            "dep|{$op['id']}|{$stop['id']}|{$stop['lat']},{$stop['lon']}|$timeKey"));
+            "dep|{$op['id']}|{$stop['id']}|{$stop['lat']},{$stop['lon']}|$timeKey")));
     }
 
     public static function journeys(array $user, string $opId, array $from, array $to, ?int $time, bool $arriveBy, array $opts = []): array
@@ -64,9 +66,9 @@ final class Transit
         $to = self::cleanStop($to);
         $timeKey = $time === null ? 'now:' . intdiv(time(), 60) : (string) $time;
         $opts = self::cleanOpts($opts);
-        return StopNames::apply($op['id'], self::run($user, $op, 'journeys', self::ordered($op, [$from, $to]), $from['name'], 60,
+        return StopNames::apply($op['id'], Platforms::journeys($op['id'], self::run($user, $op, 'journeys', self::ordered($op, [$from, $to]), $from['name'], 60,
             fn (Provider $p) => ['journeys' => self::markJourneys($p->journeys($op, $from, $to, $time, $arriveBy, $opts))],
-            "jrn|{$op['id']}|{$from['id']}|{$to['id']}|$timeKey|" . ($arriveBy ? 'a' : 'd') . '|' . json_encode($opts)));
+            "jrn|{$op['id']}|{$from['id']}|{$to['id']}|$timeKey|" . ($arriveBy ? 'a' : 'd') . '|' . json_encode($opts))));
     }
 
     /** Prüft die Suchoptionen der App. */
@@ -159,6 +161,7 @@ final class Transit
             return ['cached' => true] + $cached;
         }
         $errors = [];
+        $emptyBefore = false;
         foreach ($chain as $i => $providerId) {
             $provider = self::provider($providerId);
             $start = microtime(true);
@@ -169,10 +172,16 @@ final class Transit
                     'provider' => $providerId,
                     'attribution' => $provider->attribution(),
                     'fallback' => $i > 0,
-                    'note' => $i > 0 ? self::providerLabel($chain[0]) . ' ist gerade nicht erreichbar. Daten von ' . self::providerLabel($providerId) . '.' : null,
+                    'note' => $i > 0 && !$emptyBefore ? self::providerLabel($chain[0]) . ' ist gerade nicht erreichbar. Daten von ' . self::providerLabel($providerId) . '.' : null,
                 ];
                 // Leere Ergebnisse nur kurz merken, damit ein Aussetzer nicht einen Tag lang hängen bleibt
                 $isEmpty = ($result['stops'] ?? $result['departures'] ?? $result['journeys'] ?? []) === [];
+                // Keine Haltestelle gefunden? Dann die nächste Quelle fragen, bevor "Nichts gefunden" kommt
+                if ($action === 'stops' && $isEmpty && $i < count($chain) - 1) {
+                    RequestLog::add($user['id'], $op['id'], $action, $providerId, 'ok', (int) round((microtime(true) - $start) * 1000), $label);
+                    $emptyBefore = true;
+                    continue;
+                }
                 Cache::put("$cacheKey|{$chain[0]}", $result, $isEmpty ? min($ttl, 120) : $ttl);
                 RequestLog::add($user['id'], $op['id'], $action, $providerId, 'ok', $ms, $label);
                 return $result + ['cached' => false];
@@ -210,7 +219,7 @@ final class Transit
             throw new UserError('Haltestelle fehlt.');
         }
         $id = clean_text($stop['id'] ?? '', 120);
-        if ($id === '' || !preg_match('/^(tr|bvg|gf):\S+$/u', $id)) {
+        if ($id === '' || !preg_match('/^(tr|bvg|vbb|gf):\S+$/u', $id)) {
             throw new UserError('Ungültige Haltestelle.');
         }
         $lat = is_numeric($stop['lat'] ?? null) ? (float) $stop['lat'] : 0.0;
@@ -218,6 +227,11 @@ final class Transit
         if ($lat < -90 || $lat > 90 || $lon < -180 || $lon > 180) {
             $lat = $lon = 0.0;
         }
-        return ['id' => $id, 'name' => clean_text($stop['name'] ?? '', 120), 'lat' => $lat, 'lon' => $lon];
+        $out = ['id' => $id, 'name' => clean_text($stop['name'] ?? '', 120), 'lat' => $lat, 'lon' => $lon];
+        $orig = clean_text($stop['origName'] ?? '', 120);
+        if ($orig !== '') {
+            $out['origName'] = $orig; // Originalname (vor eigener Umbenennung), z. B. für Bussteige
+        }
+        return $out;
     }
 }

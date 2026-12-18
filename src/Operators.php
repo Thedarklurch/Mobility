@@ -10,6 +10,11 @@ final class Operators
         return [
             'neusw' => [
                 'id' => 'neusw', 'name' => 'neu.sw', 'city' => 'Neubrandenburg', 'abbr' => 'NB',
+                'searchCity' => 'Neubrandenburg',
+                // Die Steignummern in den Daten gibt es vor Ort nicht (dort A–E): nur eigene Bussteige aus dem Admin-Panel zeigen
+                'hideRawPlatforms' => true,
+                // Beispiele für Orte, die sicher im Suchkreis liegen (Info-Fenster in der App)
+                'places' => ['Burg Stargard', 'Altentreptow', 'Penzlin', 'Neverin', 'Trollenhagen'],
                 'modes' => ['bus'],
                 'color' => '#007F83', 'ink' => '#FFFFFF', 'dot' => '#5FD3D0',
                 'text' => '#007478', 'textDark' => '#5FD3D0', 'soft' => '#DDF2F2', 'softDark' => '#12302F',
@@ -18,34 +23,72 @@ final class Operators
             ],
             'bvg' => [
                 'id' => 'bvg', 'name' => 'BVG', 'city' => 'Berlin', 'abbr' => 'B',
+                'searchCity' => 'Berlin',
+                // Beispiele für Orte, die sicher im Suchkreis liegen (Info-Fenster in der App)
+                'places' => ['Potsdam', 'Teltow', 'Falkensee', 'Hennigsdorf', 'Oranienburg', 'Bernau', 'Erkner', 'Königs Wusterhausen', 'Ludwigsfelde', 'Flughafen BER'],
                 'modes' => ['rail', 'suburban', 'subway', 'tram', 'bus', 'ferry'],
                 'color' => '#F0D722', 'ink' => '#1B1F18', 'dot' => '#F0D722',
                 'text' => '#7A6A00', 'textDark' => '#F0D722', 'soft' => '#FFF4C7', 'softDark' => '#3A3214',
                 'lat' => 52.5200, 'lon' => 13.4050, 'radiusKm' => 35,
                 'providers' => ['bvgrest', 'transitous'],
             ],
+            // Verkehrsverbund Berlin-Brandenburg: ganz Brandenburg plus Berlin. Die BVG bleibt daneben für Berlin.
+            'vbb' => [
+                'id' => 'vbb', 'name' => 'VBB', 'city' => 'Berlin & Brandenburg', 'abbr' => 'VBB',
+                'searchCity' => '', // kein Ortszusatz bei der Suche: die VBB-Auskunft kennt ohnehin nur ihr Gebiet
+                'centerName' => 'Berlin',
+                // Beispiele für Orte, die sicher im Suchkreis liegen (Info-Fenster in der App)
+                'places' => ['Potsdam', 'Brandenburg an der Havel', 'Cottbus', 'Frankfurt (Oder)', 'Eberswalde', 'Oranienburg', 'Neuruppin', 'Luckenwalde', 'Fürstenwalde', 'Rathenow', 'Templin', 'Lübbenau', 'Schwedt', 'Prenzlau', 'Senftenberg', 'Guben', 'Wittenberge'],
+                'modes' => ['rail', 'suburban', 'subway', 'tram', 'bus', 'ferry'],
+                // Rot aus dem VBB-Logo (#E10101); Schrift im hellen Design etwas dunkler, damit sie gut lesbar bleibt
+                'color' => '#E10101', 'ink' => '#FFFFFF', 'dot' => '#FF8A7E',
+                'text' => '#C00000', 'textDark' => '#FF7A6E', 'soft' => '#FDE6E3', 'softDark' => '#3A1A18',
+                'lat' => 52.45, 'lon' => 13.30, 'radiusKm' => 130,
+                'providers' => ['vbbrest', 'transitous'],
+            ],
             'hvv' => [
                 'id' => 'hvv', 'name' => 'HVV', 'city' => 'Hamburg', 'abbr' => 'HH',
+                'searchCity' => 'Hamburg',
+                // Beispiele für Orte, die sicher im Suchkreis liegen (Info-Fenster in der App)
+                'places' => ['Norderstedt', 'Pinneberg', 'Elmshorn', 'Ahrensburg', 'Bad Oldesloe', 'Geesthacht', 'Winsen', 'Lüneburg', 'Buchholz', 'Buxtehude', 'Stade', 'Kaltenkirchen'],
                 'modes' => ['rail', 'suburban', 'subway', 'bus', 'ferry'],
                 'color' => '#E8193C', 'ink' => '#FFFFFF', 'dot' => '#FF8A9A',
                 'text' => '#C8102E', 'textDark' => '#FF8A9A', 'soft' => '#FBE4E2', 'softDark' => '#3A1C1F',
                 'lat' => 53.5511, 'lon' => 9.9937, 'radiusKm' => 50,
                 'providers' => $hvvChain,
             ],
-            'rsag' => [
-                'id' => 'rsag', 'name' => 'RSAG', 'city' => 'Rostock', 'abbr' => 'HRO',
+            'vvw' => [
+                'id' => 'vvw', 'name' => 'VVW', 'city' => 'Rostock & Umgebung', 'abbr' => 'VVW',
+                'searchCity' => 'Rostock',
+                // Beispiele für Orte, die sicher im Suchkreis liegen (Info-Fenster in der App)
+                'places' => ['Warnemünde', 'Bad Doberan', 'Kühlungsborn', 'Graal-Müritz', 'Ribnitz-Damgarten', 'Tessin', 'Laage', 'Bützow', 'Güstrow', 'Teterow', 'Krakow am See', 'Gnoien', 'Neubukow', 'Wismar', 'Barth'],
                 'modes' => ['rail', 'suburban', 'tram', 'bus', 'ferry'],
-                'color' => '#015092', 'ink' => '#FFFFFF', 'dot' => '#8CC4F2',
-                'text' => '#015092', 'textDark' => '#8CC4F2', 'soft' => '#E3ECF8', 'softDark' => '#1C2A3A',
-                'lat' => 54.0887, 'lon' => 12.1405, 'radiusKm' => 25,
+                // Blau aus dem VVW-Logo (#0089CF); Schrift im hellen Design etwas dunkler, damit sie gut lesbar bleibt
+                'color' => '#0089CF', 'ink' => '#FFFFFF', 'dot' => '#8FCDF0',
+                'text' => '#006BA6', 'textDark' => '#5CB8EA', 'soft' => '#E2F1FA', 'softDark' => '#14293A',
+                'lat' => 54.0887, 'lon' => 12.1405, 'radiusKm' => 60,
                 'providers' => ['transitous'],
             ],
-            'kvb' => [
-                'id' => 'kvb', 'name' => 'KVB', 'city' => 'Köln', 'abbr' => 'K',
+            'vrs' => [
+                'id' => 'vrs', 'name' => 'VRS', 'city' => 'Köln & Umgebung', 'abbr' => 'VRS',
+                'searchCity' => 'Köln',
+                // Beispiele für Orte, die sicher im Suchkreis liegen (Info-Fenster in der App)
+                'places' => ['Leverkusen', 'Bergisch Gladbach', 'Odenthal', 'Burscheid', 'Leichlingen', 'Langenfeld', 'Solingen', 'Dormagen', 'Pulheim', 'Frechen', 'Hürth', 'Brühl', 'Wesseling', 'Rösrath', 'Troisdorf'],
                 'modes' => ['rail', 'suburban', 'tram', 'bus'],
-                'color' => '#E2001A', 'ink' => '#FFFFFF', 'dot' => '#FF9090',
-                'text' => '#C40018', 'textDark' => '#FF9090', 'soft' => '#FCE3E5', 'softDark' => '#3A1A1C',
-                'lat' => 50.9375, 'lon' => 6.9603, 'radiusKm' => 25,
+                // Grün aus dem VRS-Logo (#009261); Schrift im hellen Design etwas dunkler, damit sie gut lesbar bleibt
+                'color' => '#009261', 'ink' => '#FFFFFF', 'dot' => '#7FD6B2',
+                'text' => '#007A4D', 'textDark' => '#4CC795', 'soft' => '#E0F2EA', 'softDark' => '#16302A',
+                'lat' => 50.98, 'lon' => 7.00, 'radiusKm' => 25, // Köln + Leverkusen, ohne Bonn
+                'providers' => ['transitous'],
+            ],
+            // Kein eigener Betrieb: Suche und Verbindungen in ganz Deutschland, nur über Transitous
+            'de' => [
+                'id' => 'de', 'name' => 'Deutschlandweit', 'city' => 'Ganz Deutschland', 'abbr' => 'DE',
+                'wide' => true,
+                'modes' => ['rail', 'suburban', 'subway', 'tram', 'bus', 'ferry'],
+                'color' => '#7BD0DA', 'ink' => '#0E2A2E', 'dot' => '#7BD0DA',
+                'text' => '#1A6B76', 'textDark' => '#7BD0DA', 'soft' => '#E1F4F6', 'softDark' => '#173236',
+                'lat' => 51.16, 'lon' => 10.45, 'radiusKm' => null,
                 'providers' => ['transitous'],
             ],
         ];
@@ -65,7 +108,10 @@ final class Operators
     {
         $out = [];
         foreach (self::all() as $op) {
-            $pub = array_intersect_key($op, array_flip(['id', 'name', 'city', 'abbr', 'color', 'ink', 'dot', 'text', 'textDark', 'soft', 'softDark', 'modes']));
+            if (!empty($op['wide'])) {
+                continue;
+            }
+            $pub = array_intersect_key($op, array_flip(['id', 'name', 'city', 'abbr', 'searchCity', 'centerName', 'places', 'radiusKm', 'color', 'ink', 'dot', 'text', 'textDark', 'soft', 'softDark', 'modes']));
             $pub['logo'] = self::logoUrl($op['id']);
             $out[] = $pub;
         }

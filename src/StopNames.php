@@ -10,13 +10,24 @@ final class StopNames
     /** @var array<string, array<string, string>> op → original → anzeige */
     private static ?array $map = null;
 
+    /** Datenbank auf den aktuellen Stand bringen (läuft je Stufe nur einmal). */
     public static function ensureTable(): void
     {
-        if (Db::setting('schema_version') === '2') {
+        $v = (int) (Db::setting('schema_version') ?? '1');
+        if ($v >= 5) {
             return;
         }
+        // Stufe 2 und 5: neue Tabellen (stop_names, stop_platforms); CREATE TABLE IF NOT EXISTS lässt Vorhandenes stehen
         Db::createSchema();
-        Db::setSetting('schema_version', '2');
+        if ($v < 4) {
+            // Stufe 3: Rostock heißt intern "vvw" statt "rsag"
+            Db::run("UPDATE requests SET op = 'vvw' WHERE op = 'rsag'");
+            Db::run("UPDATE stop_names SET op = 'vvw' WHERE op = 'rsag'");
+            // Stufe 4: Köln heißt intern "vrs" statt "kvb"
+            Db::run("UPDATE requests SET op = 'vrs' WHERE op = 'kvb'");
+            Db::run("UPDATE stop_names SET op = 'vrs' WHERE op = 'kvb'");
+        }
+        Db::setSetting('schema_version', '5');
     }
 
     public static function map(): array

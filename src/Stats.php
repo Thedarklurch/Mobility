@@ -126,7 +126,7 @@ final class Stats
         // Datenquellen (letzte 24 Stunden)
         $since = $now - 86400;
         $providers = [];
-        foreach (['transitous', 'bvgrest', 'geofox'] as $pid) {
+        foreach (['transitous', 'bvgrest', 'vbbrest', 'geofox'] as $pid) {
             $pRows = array_filter($rows, fn ($r) => $r['provider'] === $pid && (int) $r['ts'] >= $since && in_array($r['status'], ['ok', 'perror'], true));
             $good = array_filter($pRows, fn ($r) => $r['status'] === 'ok');
             $bad = count($pRows) - count($good);

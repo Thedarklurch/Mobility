@@ -1,24 +1,30 @@
 # Mobility
 
 Eine selbst gehostete Fahrplan-App (PWA) für mehrere Verkehrsbetriebe in einer Oberfläche:
-**neu.sw** (Neubrandenburg), **BVG** (Berlin), **HVV** (Hamburg), **RSAG** (Rostock) und **KVB** (Köln).
+**neu.sw** (Neubrandenburg), **BVG** (Berlin), **VBB** (Berlin und Brandenburg), **HVV** (Hamburg), **VVW** (Rostock und Umgebung) und **VRS** (Köln und Umgebung).
+Dazu kommt eine **deutschlandweite** Suche für Fahrten zwischen den Städten.
 
 - Verbindungssuche mit Echtzeit, Zwischenhalten, Umstiegszeiten („Knapper Umstieg“) und Ausweichfahrten
 - Fußweg-Karte bei Umstiegen, mit Absprung zu Google Maps
 - Störungsmeldungen direkt an Verbindungen und Abfahrten
 - Abfahrtstafel mit Filter nach Verkehrsmittel, aktualisiert sich alle 30 Sekunden
 - Suchoptionen: Umstiege begrenzen, entspannt umsteigen, Verkehrsmittel wählen, stufenfreie Wege
-- Favoriten pro Verkehrsbetrieb, nur auf dem Gerät gespeichert (Export/Import als Datei)
+- Umschalter „Vor Ort | Deutschlandweit“ im Menü: vor Ort nur Haltestellen im Gebiet des Betriebs, deutschlandweit überall (inkl. Fernverkehr, soweit Transitous ihn kennt)
+- Fahrten merken (Lesezeichen), „Gemerkte Fahrten“ im Menü, „Deine nächste Fahrt“ auf der Startseite, Fortschritt unterwegs (Gefahrenes grau)
+- Einstellungen: Start-Betrieb und -Ansicht, Hell/Dunkel, Schriftgröße, Abfahrtszeit als Minuten oder Uhrzeit, Favoriten sichern, Verlauf leeren
+- Favoriten pro Verkehrsbetrieb und für „Deutschlandweit“, nur auf dem Gerät gespeichert (Export/Import als Datei)
 - Farben und Logos je Verkehrsbetrieb, Hell/Dunkel, installierbar auf dem Homescreen
+- „Was ist neu“: nach einem Update einmal ein Fenster mit den Neuerungen (abschaltbar), ganzer Verlauf im Menü. Die Einträge stehen in `public/changelog.json`, die neueste Version oben.
 - Zugang nur mit Zugangscode, ein Code pro Person, einzeln sperrbar
-- Admin-Panel: Statistiken, Codeverwaltung, eigene Haltestellennamen, Logos, Status der Datenquellen
+- Admin-Panel: Statistiken, Codeverwaltung, eigene Haltestellennamen, eigene Bussteige je Linie (z. B. A–E in Neubrandenburg), Logos, Status der Datenquellen
 
 ## Datenquellen
 
 | Betrieb | Quelle | Ersatz bei Ausfall |
 |---|---|---|
-| neu.sw, RSAG, KVB | [Transitous](https://transitous.org) | – |
+| neu.sw, VVW, VRS, Deutschlandweit | [Transitous](https://transitous.org) | – |
 | BVG | [v6.bvg.transport.rest](https://v6.bvg.transport.rest) | Transitous |
+| VBB | [v6.vbb.transport.rest](https://v6.vbb.transport.rest) | Transitous |
 | HVV | Transitous, später Geofox (wenn Zugangsdaten eingetragen) | Transitous |
 
 Transitous darf nur von Open-Source-Projekten ohne kommerziellen Zweck und mit wenig Last genutzt werden

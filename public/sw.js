@@ -1,5 +1,5 @@
 /* Service Worker: hält die App-Dateien offline bereit. Fahrplandaten werden nie zwischengespeichert. */
-const CACHE = 'mobility-shell-1.4.2';
+const CACHE = 'mobility-shell-1.6';
 const SHELL = [
   './', 'index.html', 'app.css', 'app.js', 'manifest.webmanifest',
   'app-icons/icon.svg', 'app-icons/icon-192.png', 'app-icons/icon-512.png', 'app-icons/favicon-32.png',

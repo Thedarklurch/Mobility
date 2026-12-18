@@ -44,7 +44,7 @@ Http::$fake = function (string $url, string $method, ?string $body) use (&$calls
     $calls[] = $url;
     $path = parse_url($url, PHP_URL_PATH);
     $host = parse_url($url, PHP_URL_HOST);
-    if ($host === 'v6.bvg.transport.rest') {
+    if ($host === 'v6.bvg.transport.rest' || $host === 'v6.vbb.transport.rest') {
         if ($bvgDown) {
             throw new ProviderError('HTTP 503');
         }
@@ -112,6 +112,24 @@ check('Fahrten ohne Linie (spart Daten)', $j['journeys'][0]['legs'][1]['path'] =
 check('Koordinaten an Haltestellen', $j['journeys'][0]['legs'][0]['from']['lat'] === 53.5541);
 check('Meldung an Verbindung', count($j['journeys'][0]['alerts']) === 1);
 check('Meldung außerhalb Zeitraum ignoriert', !in_array('Alte Meldung', array_column($j['journeys'][0]['alerts'], 'title'), true));
+
+echo "Umstellung rsag → vvw\n";
+Db::setSetting('schema_version', '2');
+RequestLog::add($u['id'], 'rsag', 'stops', 'transitous', 'ok', 10, '');
+RequestLog::add($u['id'], 'kvb', 'stops', 'transitous', 'ok', 10, '');
+StopNames::ensureTable();
+check('alte Statistik auf vvw umgeschrieben', (int) Db::value("SELECT COUNT(*) FROM requests WHERE op = 'rsag'") === 0 && (int) Db::value("SELECT COUNT(*) FROM requests WHERE op = 'vvw'") >= 1);
+check('alte Statistik auf vrs umgeschrieben', (int) Db::value("SELECT COUNT(*) FROM requests WHERE op = 'kvb'") === 0);
+check('Umstellung läuft nur einmal', Db::setting('schema_version') === '5');
+$km = fn ($a, $b, $c, $d) => 6371 * 2 * asin(sqrt(sin(deg2rad($c - $a) / 2) ** 2 + cos(deg2rad($a)) * cos(deg2rad($c)) * sin(deg2rad($d - $b) / 2) ** 2));
+$v = Operators::get('vrs');
+check('VRS: Leverkusen-Opladen drin', $km($v['lat'], $v['lon'], 51.0700, 7.0050) < $v['radiusKm']);
+check('VRS: Köln-Porz drin', $km($v['lat'], $v['lon'], 50.8600, 7.0700) < $v['radiusKm']);
+check('VRS: Bonn Hbf draußen', $km($v['lat'], $v['lon'], 50.7320, 7.0970) > $v['radiusKm']);
+$calls = []; Cache::clear();
+Transit::searchStops($u, 'vvw', 'Bahnhof');
+check('Suche nutzt „Rostock“, nicht den ganzen Gebietsnamen', str_contains(urldecode($calls[0] ?? ''), 'text=Bahnhof Rostock&'), urldecode($calls[0] ?? ''));
+check('VVW mit 60 km', Operators::get('vvw')['radiusKm'] === 60);
 
 echo "Suche hängt Stadtnamen an\n";
 Cache::clear();
@@ -201,9 +219,113 @@ check('Code Max hat Sperrtreffer', ($s['codes'][1]['limited'] ?? 0) === 1);
 check('Top-Haltestelle', ($s['topStops'][0]['name'] ?? '') === 'S+U Alexanderplatz');
 check('Zeitreihe 7 Tage', count($s['series']) === 7);
 check('BVG-Quelle als "ok" (nach Ausfall wieder da)', $s['providers'][1]['state'] === 'ok' || $s['providers'][1]['state'] === 'flaky', $s['providers'][1]['state']);
-check('Geofox aus', $s['providers'][2]['state'] === 'off');
-check('KVB in der Liste', in_array('KVB', array_column($s['operators'], 'name'), true));
+check('Geofox aus', (array_values(array_filter($s['providers'], fn ($p) => $p['id'] === 'geofox'))[0]['state'] ?? '') === 'off');
+check('VVW in der Liste', in_array('VVW', array_column($s['operators'], 'name'), true));
+check('VRS in der Liste', in_array('VRS', array_column($s['operators'], 'name'), true));
 check('Stats 1 Tag stündlich', count(Stats::overview(1)['series']) === 24);
+
+echo "Deutschlandweit\n";
+check('nicht in der Betriebsliste', !in_array('de', array_column(Operators::publicList(), 'id'), true));
+Cache::clear();
+$calls = [];
+$r = Transit::searchStops($u, 'de', 'Bahnhof');
+$q0 = urldecode($calls[0] ?? '');
+check('sucht ohne Stadtnamen', str_contains($q0, 'text=Bahnhof&'), $q0);
+check('ohne Ortsgewichtung', !str_contains($q0, 'place='), $q0);
+check('nur eine Anfrage', count($calls) === 1, (string) count($calls));
+check('kein Umkreis-Filter (Fernstadt drin)', in_array('Bahnhof Fernstadt', array_column($r['stops'], 'name'), true));
+check('Ort steht dabei', ($r['stops'][0]['place'] ?? '') === 'Neubrandenburg');
+$j = Transit::journeys($u, 'de', ['id' => 'bvg:900100003', 'name' => 'Alexanderplatz', 'lat' => 52.5219, 'lon' => 13.4132], $r['stops'][0], null, false);
+check('Verbindung mit BVG-Haltestelle über Koordinaten', count($j['journeys']) > 0 && str_contains(urldecode(end($calls)), 'fromPlace=52.5219,13.4132'), urldecode(end($calls)));
+check('Statistik zählt Deutschlandweit', (Stats::overview(1)['operators'][array_search('de', array_column(Stats::overview(1)['operators'], 'id'))]['count'] ?? 0) >= 2);
+
+echo "Ausfälle rot\n";
+check('„fällt aus“ ist rot', Provider::soundsLikeCancellation('Die S9 fällt zwischen A und B aus'));
+check('„Zugausfall“ ist rot', Provider::soundsLikeCancellation('Zugausfall wegen Streik'));
+check('Bauarbeiten bleiben gelb', !Provider::soundsLikeCancellation('Verspätungen wegen Bauarbeiten'));
+check('„Ausfahrt“ bleibt gelb', !Provider::soundsLikeCancellation('Haltestelle Ausfahrt verlegt'));
+
+echo "Änderungsverlauf\n";
+$cl = json_decode((string) file_get_contents(MOBILITY_ROOT . '/public/changelog.json'), true);
+check('changelog.json ist gültig', is_array($cl['versions'] ?? null));
+check('Eintrag für die aktuelle Version', in_array(MOBILITY_VERSION, array_column($cl['versions'] ?? [], 'version'), true), MOBILITY_VERSION);
+check('aktuelle Version steht oben', ($cl['versions'][0]['version'] ?? '') === MOBILITY_VERSION);
+
+echo "Bussteige\n";
+Cache::clear();
+$r = Transit::searchStops($u, 'neusw', 'Bahnhof');
+$bf = $r['stops'][0];
+$d = Transit::departures($u, 'neusw', $bf, null);
+check('neu.sw: falsche Steignummer ausgeblendet', $d['departures'][0]['platform'] === null, json_encode($d['departures'][0]['platform']));
+check('Bussteige gespeichert', Platforms::save('neusw', 'Bahnhof', "A: 1, 9\nB: 5, 6\nC: 4, 8\nD: 2, 22\nE: 10, 11") === 10);
+$d = Transit::departures($u, 'neusw', $bf, null);
+check('Linie 5 fährt von B', $d['departures'][0]['platform'] === 'B', json_encode($d['departures'][0]['platform']));
+check('Linie 2 fährt von D', $d['departures'][1]['platform'] === 'D');
+check('gilt auch für umbenannte Haltestelle', Transit::departures($u, 'neusw', ['name' => 'Hauptbahnhof', 'origName' => 'Bahnhof'] + $bf, null)['departures'][0]['platform'] === 'B');
+$j = Transit::journeys($u, 'neusw', $bf, ['id' => 'tr:de-DELFI_de:13071:99', 'name' => 'Datzeberg', 'lat' => 53.55, 'lon' => 13.29], null, false);
+$bus = array_values(array_filter($j['journeys'][0]['legs'], fn ($l) => !$l['walk']))[0];
+check('Verbindung: Einstieg „Bahnhof (Bus)“ an B', $bus['from']['platform'] === 'B', json_encode($bus['from']));
+check('Verbindung: Ausstieg ohne Eintrag leer', $bus['to']['platform'] === null);
+check('Admin-Liste', (Platforms::all()[0]['text'] ?? '') === "A: 1, 9\nB: 5, 6\nC: 4, 8\nD: 2, 22\nE: 10, 11", Platforms::all()[0]['text'] ?? '');
+$bad = false; try { Platforms::save('neusw', 'Bahnhof', "A 1, 9"); } catch (UserError $e) { $bad = true; }
+check('falsche Schreibweise abgelehnt', $bad);
+Platforms::save('neusw', 'Bahnhof', '');
+check('leer = entfernt', Platforms::all() === []);
+$d = Transit::departures($u, 'bvg', ['id' => 'bvg:900100003', 'name' => 'S+U Alexanderplatz', 'lat' => 52.5219, 'lon' => 13.4132], null);
+check('BVG behält Gleisangaben', count(array_filter(array_column($d['departures'], 'platform'))) > 0);
+
+echo "VBB (Berlin & Brandenburg)\n";
+Cache::clear();
+$calls = [];
+$r = Transit::searchStops($u, 'vbb', 'Alexanderplatz');
+check('VBB in der Betriebsliste', in_array('vbb', array_column(Operators::publicList(), 'id'), true));
+check('fragt v6.vbb.transport.rest', str_contains($calls[0] ?? '', 'v6.vbb.transport.rest/locations'), $calls[0] ?? '');
+check('Haltestelle mit Kürzel vbb:', ($r['stops'][0]['id'] ?? '') === 'vbb:900100003', json_encode($r['stops'][0] ?? null));
+$d = Transit::departures($u, 'vbb', $r['stops'][0], null);
+check('VBB-Abfahrten über eigene Quelle', count($d['departures']) > 0 && $d['provider'] === 'vbbrest');
+check('Cottbus liegt im Gebiet', (function () { $v = Operators::get('vbb'); return 6371 * 2 * asin(sqrt(sin(deg2rad(51.756 - $v['lat']) / 2) ** 2 + cos(deg2rad($v['lat'])) * cos(deg2rad(51.756)) * sin(deg2rad(14.333 - $v['lon']) / 2) ** 2)) < $v['radiusKm']; })());
+check('BVG unverändert', Operators::get('bvg')['providers'][0] === 'bvgrest' && Operators::get('bvg')['radiusKm'] === 35);
+Cache::clear();
+$calls = [];
+Transitous_searchCheck:
+(new Transitous())->searchStops(Operators::get('vbb'), 'Bahnhof');
+check('Ersatzsuche ohne Ortszusatz', str_contains(urldecode($calls[0] ?? ''), 'text=Bahnhof&'), urldecode($calls[0] ?? ''));
+
+echo "Ort bei BVG/VBB-Haltestellen\n";
+check('Potsdam, … → Potsdam', BvgRest::placeOf('Potsdam, Pirschheide Bhf', 52.3758, 13.0098) === 'Potsdam');
+check('… (Berlin) → Berlin', BvgRest::placeOf('S+U Potsdamer Platz Bhf (Berlin)', 52.5094, 13.3765) === 'Berlin');
+check('Berliner Haltestelle ohne Ort → Berlin', BvgRest::placeOf('S+U Alexanderplatz', 52.5215, 13.4113) === 'Berlin');
+check('außerhalb Berlins ohne Ort → nichts', BvgRest::placeOf('S Potsdam Hauptbahnhof', 52.3914, 13.0669) === null);
+
+echo "Ort bei Transitous-Haltestellen\n";
+$mv = ['name' => 'Mecklenburg-Vorpommern', 'adminLevel' => 4];
+check('Gemeinde statt Landkreis', Transitous::areaName([$mv, ['name' => 'Landkreis Rostock', 'adminLevel' => 6, 'default' => true], ['name' => 'Güstrow', 'adminLevel' => 8]]) === 'Güstrow');
+check('nur Landkreis → kein Ort', Transitous::areaName([$mv, ['name' => 'Landkreis Rostock', 'adminLevel' => 6, 'default' => true]]) === '');
+check('kreisfreie Stadt', Transitous::areaName([$mv, ['name' => 'Rostock', 'adminLevel' => 6]]) === 'Rostock');
+check('nie das Bundesland', Transitous::areaName([$mv + ['default' => true]]) === '');
+check('„Hansestadt“ weg', Transitous::areaName([['name' => 'Hansestadt Wismar', 'adminLevel' => 8]]) === 'Wismar');
+
+echo "VBB-Suche: Stationen und Ersatz bei leerer Antwort\n";
+Cache::clear();
+$saveFake = Http::$fake;
+Http::$fake = function (string $url, string $method = 'GET', ?string $body = null) use ($saveFake) {
+    if (str_contains($url, 'v6.vbb.transport.rest/locations')) {
+        return json_encode([['type' => 'station', 'id' => '900003201', 'name' => 'S+U Berlin Hauptbahnhof', 'location' => ['latitude' => 52.5251, 'longitude' => 13.3694]]]);
+    }
+    return $saveFake($url, $method, $body);
+};
+$r = Transit::searchStops($u, 'vbb', 'Berlin');
+check('VBB „station“ wird angenommen', ($r['stops'][0]['name'] ?? '') === 'S+U Berlin Hauptbahnhof' && $r['stops'][0]['place'] === 'Berlin', json_encode($r['stops']));
+Cache::clear();
+Http::$fake = function (string $url, string $method = 'GET', ?string $body = null) use ($saveFake) {
+    if (str_contains($url, 'v6.vbb.transport.rest/locations')) {
+        return '[]';
+    }
+    return $saveFake($url, $method, $body);
+};
+$r = Transit::searchStops($u, 'vbb', 'Bahnhof');
+check('leere VBB-Antwort → Transitous fragt nach', $r['provider'] === 'transitous' && count($r['stops']) > 0 && $r['note'] === null, json_encode([$r['provider'], count($r['stops']), $r['note']]));
+Http::$fake = $saveFake;
 
 echo $fails === 0 ? "\nAlle Tests bestanden.\n" : "\n$fails Test(s) fehlgeschlagen.\n";
 exit($fails === 0 ? 0 : 1);
