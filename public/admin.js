@@ -126,7 +126,30 @@
           h('button', { class: 'mini', style: 'align-self:flex-start', onclick: async () => {
             if (!confirm('Zwischenspeicher leeren? Die nächsten Abfragen gehen dann wieder direkt an die Datenquellen.')) return;
             const r = await api('admin.cache.clear', { body: {} }); toast(`${r.removed} Einträge gelöscht`);
-          } }, 'Cache leeren'))));
+          } }, 'Cache leeren'))),
+      pushBox(data.push));
+  }
+
+  /** Benachrichtigungen: läuft der Cronjob, wie viel schickt er? */
+  function pushBox(p) {
+    if (!p) return null;
+    const last = p.last, today = p.today && p.today.date === new Date().toISOString().slice(0, 10) ? p.today : null;
+    const ago = last ? Math.round((p.now - last.ts) / 60) : null;
+    const running = ago !== null && ago <= 3;
+    const row = (label, value) => h('div', { class: 'kv' }, h('span', {}, label), h('b', {}, value));
+    return h('div', { class: 'wrap' },
+      h('section', { class: 'box wide' },
+        h('div', { class: 'boxhead' }, h('h2', {}, 'Benachrichtigungen'),
+          h('span', { class: 'state', style: `font-weight:600;color:${running ? 'var(--ok)' : 'var(--bad)'}` }, running ? 'Cronjob läuft' : last ? `Letzter Lauf vor ${ago} min` : 'Cronjob noch nie gelaufen')),
+        running ? null : h('p', { class: 'hint' }, 'Der Cronjob soll jede Minute laufen (cron.php, siehe README). Ohne ihn kommen keine Benachrichtigungen.'),
+        h('div', { class: 'kvgrid' },
+          row('Geräte mit Benachrichtigungen', nf.format(p.devices)),
+          row('Überwachte Fahrten', nf.format(p.trips)),
+          row('Benachrichtigungen heute', nf.format(today ? today.pushes : 0)),
+          row('Abfragen des Cronjobs heute', nf.format(p.apiToday)),
+          row('Letzter Lauf', last ? `${new Date(last.ts * 1000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} · ${last.ms} ms` : '–'),
+          row('Längster Lauf heute', today ? `${today.maxMs} ms` : '–')),
+        h('p', { class: 'hint' }, 'Abfragen des Cronjobs zählen beim Transitous-Kontingent mit. Gleiche Fahrten mehrerer Geräte werden nur einmal abgefragt.')));
   }
 
   function kpi(label, value, note, cls = '') {
@@ -154,12 +177,31 @@
     return h('div', { class: 'toplist' }, data.topStops.map((s, i) => h('div', { class: 'toprow' },
       h('span', { class: 'rank' }, i + 1), h('span', { class: 'nm' }, h('b', {}, s.name), h('span', {}, s.op)), h('b', {}, nf.format(s.count)))));
   }
+  /** Fehlergrund in Klartext. */
+  function reasonText(r) {
+    if (r === 'timeout') return 'Zeitüberschreitung';
+    if (r === 'net') return 'Keine Verbindung';
+    if (r === 'limit') return 'Zu viele Anfragen (HTTP 429)';
+    if (r === 'bad') return 'Unerwartete Antwort';
+    const m = /^http(\d+)$/.exec(r || '');
+    if (m) return +m[1] >= 500 ? `Serverfehler (HTTP ${m[1]})` : `Fehler (HTTP ${m[1]})`;
+    return 'Grund nicht erfasst';
+  }
+  function errorLine(p) {
+    if (!p.lastError) return null;
+    const d = new Date(p.lastError.ts * 1000);
+    const today = d.toDateString() === new Date().toDateString();
+    const when = (today ? 'heute ' : 'gestern ') + d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+    const parts = Object.entries(p.reasons || {});
+    const summary = p.errors > 1 && parts.length > 1 ? ` · ${p.errors} Fehler: ` + parts.map(([r, n]) => `${n}× ${reasonText(r)}`).join(', ') : '';
+    return h('span', { class: 'errline' }, `Letzter Fehler: ${reasonText(p.lastError.reason)} · ${when}${summary}`);
+  }
   function source(p) {
     const label = { ok: ['läuft', 'var(--ok)'], flaky: ['mit Aussetzern', 'var(--warn)'], down: ['zuletzt fehlgeschlagen', 'var(--bad)'], idle: ['keine Abfragen', 'var(--muted)'], off: ['nicht eingerichtet', 'var(--muted)'] }[p.state];
     const details = p.state === 'off' ? '' : p.state === 'idle' ? '' : ` · ${nf.format(p.ok)} ok, ${nf.format(p.errors)} Fehler${p.avgMs ? ` · Ø ${nf.format(p.avgMs)} ms` : ''}`;
     return h('div', { class: 'src' },
       h('span', { class: 'dot', style: `background:${label[1]}` }),
-      h('span', { class: 'nm' }, h('b', {}, p.name), h('span', {}, p.used + details)),
+      h('span', { class: 'nm' }, h('b', {}, p.name), h('span', {}, p.used + details), p.state === 'off' ? null : errorLine(p)),
       h('span', { class: 'state', style: `color:${label[1]}` }, label[0]));
   }
 

@@ -14,10 +14,10 @@ final class StopNames
     public static function ensureTable(): void
     {
         $v = (int) (Db::setting('schema_version') ?? '1');
-        if ($v >= 5) {
+        if ($v >= 6) {
             return;
         }
-        // Stufe 2 und 5: neue Tabellen (stop_names, stop_platforms); CREATE TABLE IF NOT EXISTS lässt Vorhandenes stehen
+        // Stufe 2, 5 und 6: neue Tabellen (stop_names, stop_platforms, push_devices, push_trips); CREATE TABLE IF NOT EXISTS lässt Vorhandenes stehen
         Db::createSchema();
         if ($v < 4) {
             // Stufe 3: Rostock heißt intern "vvw" statt "rsag"
@@ -27,7 +27,7 @@ final class StopNames
             Db::run("UPDATE requests SET op = 'vrs' WHERE op = 'kvb'");
             Db::run("UPDATE stop_names SET op = 'vrs' WHERE op = 'kvb'");
         }
-        Db::setSetting('schema_version', '5');
+        Db::setSetting('schema_version', '6');
     }
 
     public static function map(): array

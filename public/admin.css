@@ -59,3 +59,8 @@ table.codes{width:100%;min-width:760px;border-collapse:separate;border-spacing:0
 .formrow input[type=text]{height:48px;border-radius:12px;border:1px solid var(--line2);background:var(--field);padding:0 14px;font-size:16px}
 .check{display:flex;align-items:center;gap:10px;font-weight:600}
 .check input{width:20px;height:20px}
+.kvgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px 24px;margin:8px 0}
+.kv{display:flex;flex-direction:column;gap:2px}
+.kv span{font-size:13px;color:var(--muted)}
+.kv b{font-size:18px}
+.src .nm .errline{font-size:12px;margin-top:2px}

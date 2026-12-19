@@ -71,6 +71,17 @@ final class Transit
             "jrn|{$op['id']}|{$from['id']}|{$to['id']}|$timeKey|" . ($arriveBy ? 'a' : 'd') . '|' . json_encode($opts))));
     }
 
+    /** Verbindungssuche für den Cronjob: ohne Nutzer und ohne Anfragegrenze, teilt sich den Zwischenspeicher mit der App. */
+    public static function journeysCron(string $opId, array $from, array $to, int $time): array
+    {
+        $op = Operators::get($opId);
+        $from = self::cleanStop($from);
+        $to = self::cleanStop($to);
+        return StopNames::apply($op['id'], Platforms::journeys($op['id'], self::run(['id' => 0], $op, 'cron', self::ordered($op, [$from, $to]), $from['name'], 60,
+            fn (Provider $p) => ['journeys' => self::markJourneys($p->journeys($op, $from, $to, $time, false, []))],
+            "jrn|{$op['id']}|{$from['id']}|{$to['id']}|$time|d|[]")));
+    }
+
     /** Prüft die Suchoptionen der App. */
     public static function cleanOpts(mixed $o): array
     {
@@ -154,7 +165,9 @@ final class Transit
      */
     private static function run(array $user, array $op, string $action, array $chain, string $label, int $ttl, callable $fetch, string $cacheKey): array
     {
-        Auth::enforceRateLimit($user, $op['id'], $action);
+        if ($user['id'] !== 0) {
+            Auth::enforceRateLimit($user, $op['id'], $action);
+        }
         $cached = Cache::get("$cacheKey|{$chain[0]}");
         if ($cached !== null) {
             RequestLog::add($user['id'], $op['id'], $action, (string) ($cached['provider'] ?? ''), 'cached', 0, $label);
@@ -188,7 +201,7 @@ final class Transit
             } catch (ProviderError $e) {
                 $ms = (int) round((microtime(true) - $start) * 1000);
                 $errors[] = self::providerLabel($providerId) . ': ' . $e->getMessage();
-                RequestLog::add($user['id'], $op['id'], $action, $providerId, 'perror', $ms, '');
+                RequestLog::add($user['id'], $op['id'], $action, $providerId, 'perror', $ms, $e->reason);
             }
         }
         RequestLog::add($user['id'], $op['id'], $action, '', 'error', 0, $label);
@@ -213,7 +226,7 @@ final class Transit
         return $chain;
     }
 
-    private static function cleanStop(mixed $stop): array
+    public static function cleanStop(mixed $stop): array
     {
         if (!is_array($stop)) {
             throw new UserError('Haltestelle fehlt.');

@@ -1,6 +1,19 @@
 {
   "versions": [
     {
+      "version": "1.7",
+      "sections": [
+        {
+          "title": "Neu",
+          "items": [
+            "Benachrichtigungen für gemerkte Fahrten: eine Erinnerung vor der Abfahrt, eine Meldung bei Ausfall, Verspätung, anderem Gleis oder gefährdetem Umstieg und unterwegs „Noch 3 Stationen“ bis „Nächste Station aussteigen“.",
+            "Einstellen kannst du alles in den Einstellungen unter „Benachrichtigungen“: wann die Erinnerung kommt, welche Hinweise du willst und auf Android, ab wann das Handy vibriert.",
+            "Auf dem iPhone gehen Benachrichtigungen nur, wenn Mobility auf dem Home-Bildschirm liegt. Die App zeigt dir, wie das geht."
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.6",
       "sections": [
         {

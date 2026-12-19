@@ -115,6 +115,34 @@ try {
                 is_array($b['opts'] ?? null) ? $b['opts'] : []
             ));
 
+        case 'push.key':
+            Auth::requireUser();
+            respond(['key' => WebPush::publicKey()]);
+
+        case 'push.register':
+        case 'push.prefs':
+        case 'push.unregister':
+        case 'push.sync':
+            if (!$isPost) {
+                respond(['error' => 'Nur POST.'], 405);
+            }
+            $user = Auth::requireUser();
+            $b = body();
+            respond(match ($action) {
+                'push.register' => Push::register($user, $b['device'] ?? '', $b['sub'] ?? null, $b['prefs'] ?? null, $b['platform'] ?? null),
+                'push.prefs' => Push::setPrefs($user, $b['device'] ?? '', $b['prefs'] ?? null),
+                'push.unregister' => Push::unregister($user, $b['device'] ?? ''),
+                'push.sync' => Push::sync($user, $b['device'] ?? '', $b['trips'] ?? []),
+            });
+
+        case 'push.mute':
+            // aus der Benachrichtigung heraus („Bin nicht im Zug“): die geheime Gerätekennung reicht als Nachweis
+            if (!$isPost) {
+                respond(['error' => 'Nur POST.'], 405);
+            }
+            $b = body();
+            respond(Push::mute($b['device'] ?? '', $b['key'] ?? ''));
+
         case 'admin.stats':
             Auth::requireAdmin();
             respond(Stats::overview((int) ($_GET['days'] ?? 7)));
@@ -152,6 +180,8 @@ try {
             if ($action === 'admin.code.delete') {
                 Db::run('DELETE FROM sessions WHERE code_id = ?', [$id]);
                 Db::run('DELETE FROM codes WHERE id = ?', [$id]);
+                Db::run('DELETE FROM push_trips WHERE device_id IN (SELECT device_id FROM push_devices WHERE code_id = ?)', [$id]);
+                Db::run('DELETE FROM push_devices WHERE code_id = ?', [$id]);
                 respond(['ok' => true, 'loggedOut' => $id === $me['id']]);
             }
             if (array_key_exists('active', body())) {

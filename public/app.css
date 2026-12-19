@@ -370,3 +370,10 @@ button.transfer{border:0;background:none;width:100%;text-align:left;cursor:point
 .lrow.nowrow .lrail::before{background:linear-gradient(var(--pastline) 0 50%,var(--lc) 50% 100%)}
 .lrail i.nowdot{display:block;width:20px;height:20px;border-radius:50%;background:var(--lc);border:3px solid var(--card);box-sizing:border-box;box-shadow:0 0 0 5px color-mix(in srgb,var(--lc) 30%,transparent)}
 .nowtxt{font-size:14px;font-weight:700;color:var(--lc);padding:6px 0}
+
+/* Benachrichtigungen */
+.subprefs{display:flex;flex-direction:column;gap:12px;margin-left:14px;padding-left:14px;border-left:2px solid var(--line)}
+.subprefs.off{opacity:.45}
+.pushlist,.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:15px}
+.pushlist{list-style:disc}
+.steps{list-style:decimal}

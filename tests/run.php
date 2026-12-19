@@ -120,7 +120,7 @@ RequestLog::add($u['id'], 'kvb', 'stops', 'transitous', 'ok', 10, '');
 StopNames::ensureTable();
 check('alte Statistik auf vvw umgeschrieben', (int) Db::value("SELECT COUNT(*) FROM requests WHERE op = 'rsag'") === 0 && (int) Db::value("SELECT COUNT(*) FROM requests WHERE op = 'vvw'") >= 1);
 check('alte Statistik auf vrs umgeschrieben', (int) Db::value("SELECT COUNT(*) FROM requests WHERE op = 'kvb'") === 0);
-check('Umstellung läuft nur einmal', Db::setting('schema_version') === '5');
+check('Umstellung läuft nur einmal', Db::setting('schema_version') === '6');
 $km = fn ($a, $b, $c, $d) => 6371 * 2 * asin(sqrt(sin(deg2rad($c - $a) / 2) ** 2 + cos(deg2rad($a)) * cos(deg2rad($c)) * sin(deg2rad($d - $b) / 2) ** 2));
 $v = Operators::get('vrs');
 check('VRS: Leverkusen-Opladen drin', $km($v['lat'], $v['lon'], 51.0700, 7.0050) < $v['radiusKm']);
@@ -326,6 +326,98 @@ Http::$fake = function (string $url, string $method = 'GET', ?string $body = nul
 $r = Transit::searchStops($u, 'vbb', 'Bahnhof');
 check('leere VBB-Antwort → Transitous fragt nach', $r['provider'] === 'transitous' && count($r['stops']) > 0 && $r['note'] === null, json_encode([$r['provider'], count($r['stops']), $r['note']]));
 Http::$fake = $saveFake;
+
+echo "Benachrichtigungen: Anmeldung, Abgleich, Cronjob\n";
+$ec = openssl_pkey_new(['curve_name' => 'prime256v1', 'private_key_type' => OPENSSL_KEYTYPE_EC]);
+$det = openssl_pkey_get_details($ec)['ec'];
+$p256 = WebPush::b64u("\x04" . str_pad($det['x'], 32, "\0", STR_PAD_LEFT) . str_pad($det['y'], 32, "\0", STR_PAD_LEFT));
+$authKey = WebPush::b64u(random_bytes(16));
+$dev = 'dev_' . bin2hex(random_bytes(12));
+$subOk = ['endpoint' => 'https://fcm.googleapis.com/fcm/send/abc', 'keys' => ['p256dh' => $p256, 'auth' => $authKey]];
+try {
+    Push::register($u, $dev, ['endpoint' => 'https://evil.example/x'] + $subOk, [], 'android');
+    check('fremder Push-Dienst abgelehnt', false);
+} catch (UserError) {
+    check('fremder Push-Dienst abgelehnt', true);
+}
+Push::register($u, $dev, $subOk, ['reminder' => 30, 'vibFrom' => 2], 'android');
+check('Gerät angemeldet', (int) Db::value('SELECT COUNT(*) FROM push_devices WHERE device_id = ?', [$dev]) === 1);
+$T = strtotime('2026-12-18 10:00:00');
+$iso = fn ($t) => date('c', $t);
+$pt = fn ($name, $t, $pl = null) => ['name' => $name, 'time' => $iso($t), 'planned' => $iso($t), 'platform' => $pl];
+$jr = [
+    'dep' => $iso($T + 3600), 'arr' => $iso($T + 3600 + 1800), 'plannedDep' => $iso($T + 3600), 'plannedArr' => $iso($T + 5400), 'realtime' => true,
+    'legs' => [
+        ['line' => 'Bus 5', 'direction' => 'Oststadt', 'mode' => 'bus', 'durationMin' => 10, 'delayMin' => 0, 'from' => $pt('Markt', $T + 3600, 'B'), 'to' => $pt('ZOB', $T + 4200),
+         'stops' => [$pt('A', $T + 3700), $pt('B', $T + 3800), $pt('C', $T + 3900), $pt('D', $T + 4000), $pt('E', $T + 4100)]],
+        ['walk' => true, 'durationMin' => 2, 'from' => $pt('ZOB', $T + 4200), 'to' => $pt('ZOB', $T + 4320)],
+        ['line' => 'RE 5', 'direction' => 'Berlin', 'mode' => 'rail', 'durationMin' => 15, 'delayMin' => 0, 'from' => $pt('ZOB', $T + 4500, '2'), 'to' => $pt('Ziel', $T + 5400), 'stops' => []],
+    ],
+];
+$trip = ['key' => 'neusw|tr:1|tr:2|x|Bus 5+RE 5', 'op' => 'neusw', 'from' => ['id' => 'tr:1', 'name' => 'Markt'], 'to' => ['id' => 'tr:2', 'name' => 'Ziel'], 'j' => $jr];
+Push::sync($u, $dev, [$trip, ['key' => 'kaputt', 'op' => 'xx']], $T);
+check('Fahrt übernommen, Unsinn verworfen', (int) Db::value('SELECT COUNT(*) FROM push_trips WHERE device_id = ?', [$dev]) === 1);
+Db::run('UPDATE push_trips SET state = ? WHERE device_id = ?', [json_encode(PushCron::baseline(Push::compactJourney($jr), $T)), $dev]);
+$sent = [];
+WebPush::$fake = function ($ep, $h, $body, $msg) use (&$sent) { $sent[] = $msg; return 201; };
+$runAt = function (int $t) use (&$sent) { $sent = []; PushCron::run($t); return $sent; };
+$saveFake = Http::$fake;
+Http::$fake = fn () => throw new ProviderError('offline im Test');
+$saveLog = ini_set('error_log', '/dev/null');
+check('zu früh: nichts', $runAt($T) === []);
+$m = $runAt($T + 1800);
+check('Erinnerung 30 min vorher', count($m) === 1 && $m[0]['kind'] === 'reminder' && str_contains($m[0]['body'], 'Bus 5 Richtung Oststadt um 11:00 ab Markt, Steig B'), json_encode($m, JSON_UNESCAPED_UNICODE));
+check('Erinnerung nur einmal', $runAt($T + 1860) === []);
+$j2 = $jr;
+$j2['legs'][0]['delayMin'] = 6;
+$j2['legs'][2]['from']['platform'] = '4';
+$j2['legs'][0]['to']['time'] = $iso($T + 4600);
+Db::run('UPDATE push_trips SET journey = ? WHERE device_id = ?', [json_encode(Push::compactJourney($j2)), $dev]);
+$m = $runAt($T + 2000);
+check('Störung: Verspätung, Gleiswechsel, Anschluss', count($m) === 1 && $m[0]['kind'] === 'disrupt' && str_contains($m[0]['body'], '+6 min') && str_contains($m[0]['body'], 'Gleis 4') && str_contains($m[0]['body'], 'Umstieg in RE 5 ist gefährdet'), json_encode($m, JSON_UNESCAPED_UNICODE));
+check('Störung nicht doppelt', $runAt($T + 2060) === []);
+Db::run('UPDATE push_trips SET journey = ? WHERE device_id = ?', [json_encode(Push::compactJourney($jr)), $dev]);
+$runAt($T + 3650);
+$m = $runAt($T + 3910);
+check('Android: leiser Hinweis bei 3 Stationen (Vibration erst ab 2)', count($m) === 1 && $m[0]['title'] === 'Noch 3 Stationen' && $m[0]['silent'] === true && str_contains($m[0]['body'], 'umsteigen in RE 5'), json_encode($m, JSON_UNESCAPED_UNICODE));
+$m = $runAt($T + 4010);
+check('bei 2 Stationen mit Vibration', count($m) === 1 && $m[0]['title'] === 'Noch 2 Stationen' && $m[0]['silent'] === false);
+$m = $runAt($T + 4150);
+check('„Nächste Station umsteigen“', ($m[0]['title'] ?? '') === 'Nächste Station umsteigen', json_encode($m, JSON_UNESCAPED_UNICODE));
+check('gleicher Stand → keine Wiederholung', $runAt($T + 4160) === []);
+$m = $runAt($T + 5350);
+check('letzte Fahrt: „Nächste Station aussteigen“', ($m[0]['title'] ?? '') === 'Nächste Station aussteigen', json_encode($m, JSON_UNESCAPED_UNICODE));
+Db::run('UPDATE push_trips SET state = ? WHERE device_id = ?', [json_encode(['seen' => [], 'reminded' => true, 'since' => $T]), $dev]);
+Push::mute($dev, $trip['key']);
+$m = array_filter($runAt($T + 3850), fn ($x) => $x['kind'] === 'alight');
+check('„Bin nicht im Zug“ stoppt Hinweise', $m === []);
+$st = PushCron::status();
+check('Status fürs Admin-Panel', $st['devices'] === 1 && $st['last']['ts'] === $T + 3850 && $st['today']['runs'] > 3, json_encode($st));
+check('Cron-Abfragen zählen nicht als Nutzeranfragen', (int) Db::value("SELECT COUNT(*) FROM requests WHERE action = 'cron' AND code_id = 0") > 0);
+WebPush::$fake = fn () => 410;
+Db::run('UPDATE push_trips SET state = ? WHERE device_id = ?', [json_encode(['seen' => [], 'reminded' => true, 'since' => $T]), $dev]);
+$runAt($T + 3850);
+check('abgemeldetes Gerät wird gelöscht', (int) Db::value('SELECT COUNT(*) FROM push_devices WHERE device_id = ?', [$dev]) === 0
+    && (int) Db::value('SELECT COUNT(*) FROM push_trips WHERE device_id = ?', [$dev]) === 0);
+check('Abfrage-Takt', PushCron::due($T + 7200, $T + 9000, 0, $T) && !PushCron::due($T + 7200, $T + 9000, $T - 600, $T)
+    && PushCron::due($T + 1000, $T + 3000, $T - 180, $T) && !PushCron::due($T + 9000, $T + 9900, 0, $T));
+Http::$fake = $saveFake;
+WebPush::$fake = null;
+ini_set('error_log', (string) $saveLog);
+Cache::clear();
+$r = Transit::journeysCron('neusw', ['id' => 'tr:a', 'name' => 'Markt'], ['id' => 'tr:b', 'name' => 'Ziel'], time());
+$cj = Push::compactJourney($r['journeys'][0] ?? null);
+check('Cron-Suche liefert verwertbare Verbindungen', $cj !== null && PushCron::lineSig($cj) === PushCron::lineSig($r['journeys'][0]) && is_array(PushCron::issues($cj)), json_encode($cj));
+
+echo "Fehlergründe der Datenquellen\n";
+$saveFake = Http::$fake;
+Http::$fake = fn () => throw new ProviderError('HTTP 503', 'http503');
+Cache::clear();
+try { Transit::journeysCron('bvg', ['id' => 'bvg:900100003', 'name' => 'Alex'], ['id' => 'bvg:900003201', 'name' => 'Hbf'], time()); } catch (Throwable) {}
+Http::$fake = $saveFake;
+$bvgSrc = array_values(array_filter(Stats::overview(1)['providers'], fn ($p) => $p['id'] === 'bvgrest'))[0] ?? null;
+check('Fehlergrund gespeichert', ($bvgSrc['lastError']['reason'] ?? '') === 'http503' && ($bvgSrc['reasons']['http503'] ?? 0) >= 1, json_encode($bvgSrc));
+check('ein Fehler ist noch kein „mit Aussetzern“', in_array($bvgSrc['state'] ?? '', ['ok', 'down'], true), $bvgSrc['state'] ?? '');
 
 echo $fails === 0 ? "\nAlle Tests bestanden.\n" : "\n$fails Test(s) fehlgeschlagen.\n";
 exit($fails === 0 ? 0 : 1);

@@ -4,6 +4,11 @@ declare(strict_types=1);
 /** Fehler einer Datenquelle (Netz, Zeitüberschreitung, ungültige Antwort). */
 class ProviderError extends RuntimeException
 {
+    /** Kurzer Grund fürs Admin-Panel: timeout, net, limit, http503, bad … */
+    public function __construct(string $message, public readonly string $reason = 'bad')
+    {
+        parent::__construct($message);
+    }
 }
 
 final class Http
@@ -67,14 +72,15 @@ final class Http
         $raw = curl_exec($ch);
         $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
         $err = curl_error($ch);
+        $errno = curl_errno($ch);
         if ($raw === false) {
-            throw new ProviderError('Verbindung fehlgeschlagen: ' . $err);
+            throw new ProviderError('Verbindung fehlgeschlagen: ' . $err, $errno === CURLE_OPERATION_TIMEDOUT ? 'timeout' : 'net');
         }
         if ($status === 429) {
-            throw new ProviderError('Datenquelle meldet zu viele Anfragen (429)');
+            throw new ProviderError('Datenquelle meldet zu viele Anfragen (429)', 'limit');
         }
         if ($status >= 400) {
-            throw new ProviderError('Datenquelle antwortet mit HTTP ' . $status);
+            throw new ProviderError('Datenquelle antwortet mit HTTP ' . $status, 'http' . $status);
         }
         return self::decode((string) $raw, $url);
     }

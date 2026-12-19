@@ -23,7 +23,7 @@ final class Stats
         $yesterday = 0;
         foreach ($rows as $r) {
             $ts = (int) $r['ts'];
-            $isUser = in_array($r['status'], ['ok', 'cached', 'error', 'limited'], true);
+            $isUser = $r['action'] !== 'cron' && in_array($r['status'], ['ok', 'cached', 'error', 'limited'], true);
             if ($isUser && $ts >= $todayStart) {
                 $today++;
             } elseif ($isUser && $ts >= $todayStart - 86400) {
@@ -33,7 +33,7 @@ final class Stats
                 $inRange[] = $r;
             }
         }
-        $user = array_values(array_filter($inRange, fn ($r) => in_array($r['status'], ['ok', 'cached', 'error', 'limited'], true)));
+        $user = array_values(array_filter($inRange, fn ($r) => $r['action'] !== 'cron' && in_array($r['status'], ['ok', 'cached', 'error', 'limited'], true)));
 
         // Zeitverlauf: bei "Heute" stündlich, sonst täglich
         $series = [];
@@ -136,10 +136,20 @@ final class Stats
                 $pid === 'geofox' && !Geofox::isConfigured() => 'off',
                 count($pRows) === 0 => 'idle',
                 $lastBad !== null && ($lastOk === null || $lastBad > $lastOk) => 'down',
-                $bad > 0 => 'flaky',
+                $bad >= 3 => 'flaky',
                 default => 'ok',
             };
+            $badRows = array_values(array_filter($pRows, fn ($r) => $r['status'] === 'perror'));
+            $reasons = [];
+            foreach ($badRows as $r) {
+                $k = $r['label'] !== '' ? $r['label'] : 'unknown';
+                $reasons[$k] = ($reasons[$k] ?? 0) + 1;
+            }
+            arsort($reasons);
+            $lastErr = $badRows ? end($badRows) : null;
             $providers[] = [
+                'lastError' => $lastErr ? ['reason' => $lastErr['label'] !== '' ? $lastErr['label'] : 'unknown', 'ts' => (int) $lastErr['ts']] : null,
+                'reasons' => $reasons,
                 'id' => $pid,
                 'name' => Transit::providerLabel($pid),
                 'used' => self::providerUse($pid),
@@ -152,7 +162,7 @@ final class Stats
         }
 
         $transitousToday = count(array_filter($rows, fn ($r) => (int) $r['ts'] >= $todayStart
-            && $r['provider'] === 'transitous' && $r['action'] === 'journeys' && $r['status'] === 'ok'));
+            && $r['provider'] === 'transitous' && in_array($r['action'], ['journeys', 'cron'], true) && $r['status'] === 'ok'));
         $limitedToday = count(array_filter($rows, fn ($r) => (int) $r['ts'] >= $todayStart && $r['status'] === 'limited'));
         $errors24 = count(array_filter($rows, fn ($r) => (int) $r['ts'] >= $since && $r['status'] === 'error'));
 
@@ -176,6 +186,10 @@ final class Stats
             'providers' => $providers,
             'transitous' => ['today' => $transitousToday, 'budget' => (int) cfg('transitous_daily_budget', 720)],
             'limitedToday' => $limitedToday,
+            'push' => PushCron::status() + [
+                'apiToday' => count(array_filter($rows, fn ($r) => (int) $r['ts'] >= $todayStart && $r['action'] === 'cron' && $r['status'] === 'ok')),
+                'now' => $now,
+            ],
             'version' => MOBILITY_VERSION,
         ];
     }

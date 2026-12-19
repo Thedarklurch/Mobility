@@ -67,6 +67,7 @@
     }
   }
   const ICONS = {
+    bell: 'M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0',
     menu: 'M4 7h16M4 12h16M4 17h16', close: 'M6 6l12 12M18 6L6 18', back: 'M15 5l-7 7 7 7',
     swap: 'M8 4v16M8 4L4 8M8 4l4 4M16 20V4M16 20l-4-4M16 20l4-4', down: 'M6 9l6 6 6-6',
     star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z',
@@ -205,7 +206,23 @@
     render();
     if (S.screen === 'dep' && S.dep.stop) loadDepartures();
     if (st && st.mobility && st.screen === 'results' && S.from && S.to) search();
-    maybeShowNews();
+    const tripParam = new URLSearchParams(location.search).get('trip');
+    if (tripParam) {
+      history.replaceState(navState(), '', location.pathname);
+      openTripByKey(tripParam);
+    } else maybeShowNews();
+    pushRefresh();
+  }
+  /** Aus einer Benachrichtigung: gemerkte Fahrt öffnen. */
+  function openTripByKey(k) {
+    const rec = savedList().find(x => x.key === k);
+    if (rec) openTrip(rec);
+    else toast('Diese Fahrt ist nicht mehr gemerkt.');
+  }
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('message', e => {
+      if (e.data && e.data.type === 'openTrip' && S.me) openTripByKey(String(e.data.key || ''));
+    });
   }
   /** Übernimmt eigene Haltestellen-Namen (aus dem Admin-Panel) in die gespeicherten Favoriten. */
   function applyNames(names) {
@@ -305,7 +322,7 @@
   function pruneSaved() {
     const cut = Date.now() - 6 * 3600e3; // sechs Stunden nach Ankunft verschwinden sie
     const keep = savedList().filter(x => x && x.j && tripEnd(x.j) > cut);
-    if (keep.length !== savedList().length) { store.saved = keep; save(); }
+    if (keep.length !== savedList().length) { store.saved = keep; save(); pushSync(); }
   }
   function toggleSaved(j, ctx) {
     const k = ctx.key || savedKey(ctx.op, ctx.from, ctx.to, j);
@@ -317,9 +334,180 @@
       list.sort((a, b) => tripStart(a.j) - tripStart(b.j));
       store.saved = list.slice(-30);
       toast('Fahrt gemerkt');
+      save();
+      maybeAskPush();
     }
     save();
+    pushSync();
   }
+
+  // ---------- Benachrichtigungen ----------
+  // Der Server kennt nur die gemerkten Fahrten dieses Geräts und eine zufällige Gerätekennung.
+  const PUSH_DEFAULTS = { enabled: true, reminder: 30, disrupt: true, alight: true, vibFrom: 3 };
+  const ua = navigator.userAgent || '';
+  const isIOS = /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  const isAndroid = /Android/.test(ua);
+  const isStandalone = () => (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+  const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  const pushState = () => (store.push && typeof store.push === 'object' ? store.push : (store.push = { asked: false, on: false, device: null, prefs: { ...PUSH_DEFAULTS } }));
+  const pushPrefs = () => Object.assign({}, PUSH_DEFAULTS, pushState().prefs || {});
+  function deviceId() {
+    const ps = pushState();
+    if (!ps.device) {
+      const b = new Uint8Array(18); crypto.getRandomValues(b);
+      ps.device = btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      save();
+    }
+    return ps.device;
+  }
+  const b64ToBytes = s => { const b = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)); return Uint8Array.from(b, c => c.charCodeAt(0)); };
+  async function pushSubscribe() {
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      const { key } = await api('push.key');
+      sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(key) });
+    }
+    await api('push.register', { body: { device: deviceId(), sub: sub.toJSON(), prefs: pushPrefs(), platform: isAndroid ? 'android' : isIOS ? 'ios' : 'other' } });
+  }
+  /** Schaltet Benachrichtigungen ein. Gibt true zurück, wenn es geklappt hat. */
+  async function pushEnable() {
+    if (!pushSupported()) return false;
+    let perm = Notification.permission;
+    if (perm === 'default') perm = await Notification.requestPermission();
+    if (perm !== 'granted') { toast('Benachrichtigungen sind im Browser nicht erlaubt.'); return false; }
+    try {
+      await pushSubscribe();
+      const ps = pushState(); ps.on = true; ps.prefs = pushPrefs(); save();
+      await pushSync(true);
+      return true;
+    } catch (e) { toast(`Hat nicht geklappt: ${e.message || 'unbekannter Fehler'}`); return false; }
+  }
+  async function pushDisable() {
+    const ps = pushState(); ps.on = false; save();
+    try { await api('push.unregister', { body: { device: deviceId() } }); } catch { /* beim nächsten Mal */ }
+    try { const reg = await navigator.serviceWorker.ready; const sub = await reg.pushManager.getSubscription(); if (sub) await sub.unsubscribe(); } catch { /* egal */ }
+  }
+  let syncTimer = null;
+  /** Schickt die gemerkten Fahrten an den Server (kurz verzögert, damit mehrere Änderungen zusammen gehen). */
+  function pushSync(now) {
+    if (!pushState().on) return Promise.resolve();
+    clearTimeout(syncTimer);
+    const run = async () => {
+      const trips = savedList().filter(x => tripEnd(x.j) > Date.now() - 900e3)
+        .map(x => ({ key: x.key, op: x.op, from: x.from, to: x.to, j: x.j }));
+      try {
+        const r = await api('push.sync', { body: { device: deviceId(), trips } });
+        if (r && r.registered === false && Notification.permission === 'granted') { await pushSubscribe(); await api('push.sync', { body: { device: deviceId(), trips } }); }
+      } catch { /* nächster Versuch beim nächsten Merken oder Start */ }
+    };
+    if (now) return run();
+    return new Promise(res => { syncTimer = setTimeout(() => run().then(res), 800); });
+  }
+  /** Beim Start: Anmeldung auffrischen (falls der Browser sie erneuert hat) und abgleichen. */
+  async function pushRefresh() {
+    const ps = pushState();
+    if (!ps.on || !pushSupported()) return;
+    if (Notification.permission !== 'granted') { await pushDisable(); return; } // im Browser wieder entzogen
+    try { await pushSubscribe(); await pushSync(true); } catch { /* später */ }
+  }
+  async function savePushPrefs(patch) {
+    const ps = pushState(); ps.prefs = Object.assign(pushPrefs(), patch); save();
+    if (ps.on) { try { await api('push.prefs', { body: { device: deviceId(), prefs: ps.prefs } }); } catch { /* nächster Start */ } }
+  }
+  /** Kleines Fenster mit Titel, Inhalt und Knöpfen (wie „Was ist neu“). */
+  function openDialog(badge, title, content, buttons) {
+    const prevFocus = document.activeElement;
+    let closed = false, ov = null;
+    const box = h('div', { class: 'newsdialog', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'dlg-title', onclick: e => { if (e.target === box) close(); } },
+      h('div', { class: 'card small', tabindex: '-1' },
+        h('div', { class: 'newshead' },
+          h('span', { class: 'newsbadge' }, icon('bell'), badge),
+          h('button', { class: 'iconbtn closebtn', 'aria-label': 'Schließen', onclick: () => close() }, icon('close'))),
+        h('h2', { id: 'dlg-title' }, title),
+        content,
+        h('div', { class: 'actions' }, buttons.map(([label, fn, ghost]) => h('button', { class: ghost ? 'btn ghost' : 'btn grow', onclick: () => { close(); if (fn) fn(); } }, label)))));
+    const onKey = e => { if (e.key === 'Escape') close(); };
+    function close(fromBack) {
+      if (closed) return;
+      closed = true;
+      box.remove(); document.removeEventListener('keydown', onKey);
+      if (prevFocus && prevFocus.focus) prevFocus.focus();
+      if (!fromBack) overlayClosed(ov);
+    }
+    document.addEventListener('keydown', onKey);
+    document.body.append(box);
+    ov = overlayOpened(close);
+    box.firstChild.focus({ preventScroll: true });
+    return close;
+  }
+  const pushPurposes = () => h('ul', { class: 'pushlist' },
+    h('li', {}, h('b', {}, 'Erinnerung'), ' vor der Abfahrt'),
+    h('li', {}, h('b', {}, 'Störungen'), ': Ausfall, Verspätung, anderes Gleis oder ein gefährdeter Umstieg'),
+    h('li', {}, h('b', {}, 'Aus- und Umsteigen'), ': „Noch 3 Stationen“ bis „Nächste Station aussteigen“'));
+  function iosInstallSteps() {
+    return [h('p', { class: 'hint', style: 'margin:0' }, 'Auf dem iPhone gehen Benachrichtigungen nur, wenn Mobility auf dem Home-Bildschirm liegt:'),
+      h('ol', { class: 'steps' },
+        h('li', {}, 'In Safari unten auf „Teilen“ tippen (Quadrat mit Pfeil nach oben).'),
+        h('li', {}, '„Zum Home-Bildschirm“ wählen und „Hinzufügen“ tippen.'),
+        h('li', {}, 'Mobility vom Home-Bildschirm aus öffnen und hier in den Einstellungen die Benachrichtigungen einschalten.'))];
+  }
+  /** Beim ersten Merken einmal fragen, ob die App Bescheid geben soll. */
+  function maybeAskPush() {
+    const ps = pushState();
+    if (ps.asked || ps.on) return;
+    if (isIOS && !isStandalone()) {
+      ps.asked = true; save();
+      openDialog('Benachrichtigungen', 'Soll ich dir Bescheid geben?', [
+        h('p', { style: 'margin:0' }, 'Für gemerkte Fahrten kann Mobility dir Hinweise schicken:'), pushPurposes(), ...iosInstallSteps()],
+        [['Alles klar', null]]);
+      return;
+    }
+    if (!pushSupported() || Notification.permission === 'denied') return;
+    ps.asked = true; save();
+    openDialog('Benachrichtigungen', 'Soll ich dir Bescheid geben?', [
+      h('p', { style: 'margin:0' }, 'Für gemerkte Fahrten kann Mobility dir Hinweise schicken:'), pushPurposes(),
+      h('p', { class: 'hint', style: 'margin:0' }, 'Danach fragt dein Browser noch einmal nach. Ändern kannst du alles in den Einstellungen.')],
+      [['Nein, danke', () => toast('Kein Problem. Einschalten geht jederzeit in den Einstellungen.'), true],
+       ['Ja, gern', async () => { if (await pushEnable()) toast('Benachrichtigungen sind an'); }]]);
+  }
+  /** Bereich „Benachrichtigungen“ in den Einstellungen. */
+  function pushPane() {
+    const ps = pushState(), pr = pushPrefs();
+    const pane = h('div', { class: 'pane' }, h('h2', { class: 'panetitle' }, 'Benachrichtigungen'));
+    if (isIOS && !isStandalone()) { pane.append(...iosInstallSteps()); return pane; }
+    if (!pushSupported()) { pane.append(h('p', { class: 'hint' }, 'Dieser Browser kann keine Benachrichtigungen anzeigen.')); return pane; }
+    if (Notification.permission === 'denied') {
+      pane.append(h('p', { class: 'hint' }, 'Benachrichtigungen sind für diese Seite im Browser blockiert. Erlauben kannst du sie in den Website-Einstellungen deines Browsers (Schloss-Symbol neben der Adresse).'));
+      return pane;
+    }
+    const sw = (checked, onchange) => { const el = h('input', { type: 'checkbox', class: 'switch' }); el.checked = checked; el.onchange = () => onchange(el); return el; };
+    const sub = h('div', { class: 'subprefs' });
+    const setSubState = on => { sub.classList.toggle('off', !on); sub.querySelectorAll('input,select').forEach(el => { el.disabled = !on; }); };
+    const master = sw(!!ps.on, async el => {
+      el.disabled = true;
+      const ok = el.checked ? await pushEnable() : (await pushDisable(), true);
+      if (el.checked && !ok) el.checked = false;
+      el.disabled = false; setSubState(el.checked);
+      toast(el.checked ? 'Benachrichtigungen sind an' : 'Benachrichtigungen sind aus');
+    });
+    const remSel = h('select', { id: 'set-rem' }, [[0, 'Aus'], [15, '15 Minuten vorher'], [30, '30 Minuten vorher'], [45, '45 Minuten vorher'], [60, '1 Stunde vorher'], [120, '2 Stunden vorher']].map(([v, t]) => h('option', { value: v }, t)));
+    remSel.value = String(pr.reminder);
+    remSel.onchange = () => { savePushPrefs({ reminder: +remSel.value }); toast('Gespeichert'); };
+    const vibSel = h('select', { id: 'set-vib' }, [[3, 'Ab 3 Stationen vorher'], [2, 'Ab 2 Stationen vorher'], [1, 'Erst bei der letzten Station']].map(([v, t]) => h('option', { value: v }, t)));
+    vibSel.value = String(pr.vibFrom);
+    vibSel.onchange = () => { savePushPrefs({ vibFrom: +vibSel.value }); toast('Gespeichert'); };
+    const row = (title, hint, el) => h('label', { class: 'switchrow' }, h('span', {}, h('b', {}, title), hint ? h('span', { class: 'hint' }, hint) : null), el);
+    sub.append(
+      h('label', { for: 'set-rem' }, h('h3', {}, 'Erinnerung vor der Abfahrt')), remSel,
+      row('Störungen', 'Ausfall, Verspätung ab 5 Minuten, anderes Gleis, gefährdeter Umstieg', sw(pr.disrupt, el => { savePushPrefs({ disrupt: el.checked }); toast('Gespeichert'); })),
+      row('Um- und Aussteige-Hinweise', isAndroid ? 'Ab 5 Stationen vorher still, dann mit Vibration' : 'Bei 3 und 2 Stationen vorher und vor der letzten Station', sw(pr.alight, el => { savePushPrefs({ alight: el.checked }); toast('Gespeichert'); })),
+      ...(isAndroid ? [h('label', { for: 'set-vib' }, h('h3', {}, 'Vibration')), vibSel] : []));
+    pane.append(row('Für gemerkte Fahrten', 'Nur für Fahrten, die du mit dem Lesezeichen merkst', master), sub);
+    setSubState(!!ps.on);
+    return pane;
+  }
+
   /** Nächste gemerkte Fahrt, die läuft oder in den nächsten 12 Stunden losgeht. */
   function nextSaved() {
     const now = Date.now();
@@ -1188,7 +1376,8 @@
       return b;
     };
     const clearRecent = confirmBtn('„Zuletzt gesucht“ leeren', 'Wirklich leeren?', () => { store.recent = {}; save(); toast('„Zuletzt gesucht“ geleert'); close(); });
-    const wipe = confirmBtn('Alle Daten auf diesem Gerät löschen', 'Wirklich alles löschen?', () => {
+    const wipe = confirmBtn('Alle Daten auf diesem Gerät löschen', 'Wirklich alles löschen?', async () => {
+      if (pushState().on) await pushDisable();
       try { localStorage.removeItem(STORE_KEY); } catch { /* egal */ }
       location.reload();
     });
@@ -1203,6 +1392,7 @@
         field('set-time', 'Abfahrtszeiten anzeigen als', timeSel),
         h('label', { class: 'switchrow' },
           h('span', {}, h('b', {}, 'Neuigkeiten nach Updates'), h('span', { class: 'hint' }, 'Zeigt nach einem Update einmal, was neu ist.')), newsCb)),
+      pushPane(),
       favoritesPane(() => close()),
       h('div', { class: 'pane' }, h('h2', { class: 'panetitle' }, 'Aufräumen'),
         h('p', { class: 'hint' }, '„Zuletzt gesucht“ sind die Haltestellen, die bei der Suche unter deinen Favoriten auftauchen.'), clearRecent,
@@ -1210,6 +1400,7 @@
       h('div', { class: 'pane' }, h('h2', { class: 'panetitle' }, 'Abmelden'),
         h('p', { class: 'hint' }, 'Meldet dieses Gerät ab. Deine Favoriten bleiben auf dem Gerät gespeichert.'),
         h('button', { class: 'btn ghost', onclick: async () => {
+          if (pushState().on) await pushDisable();
           try { await api('logout', { body: {} }); } catch { /* egal */ }
           close(); S.me = null; applyOpTheme(); render();
         } }, 'Abmelden'))]);
@@ -1334,7 +1525,8 @@
         h('p', {}, 'Mobility ist ein privates Projekt und keine offizielle App von neu.sw, BVG, VBB, HVV, VVW, RSAG, VRS, KVB oder wupsi. Es besteht keine Verbindung zu diesen Unternehmen.'),
         h('p', {}, 'Die Namen und Logos der Verkehrsbetriebe sind Marken der jeweiligen Unternehmen. Sie werden hier nur verwendet, um den gewählten Verkehrsbetrieb zu kennzeichnen, und sind nicht Teil des öffentlichen Quellcodes.')),
       h('div', { class: 'pane' }, h('h3', {}, 'Datenschutz'),
-        h('p', {}, 'Favoriten und Einstellungen bleiben auf deinem Gerät. Der Server speichert für Statistiken nur, wann ein Zugangscode welche Art Abfrage gestellt hat, und den Namen der Start- oder Abfahrtshaltestelle; nach 90 Tagen wird das gelöscht.')),
+        h('p', {}, 'Favoriten und Einstellungen bleiben auf deinem Gerät. Der Server speichert für Statistiken nur, wann ein Zugangscode welche Art Abfrage gestellt hat, und den Namen der Start- oder Abfahrtshaltestelle; nach 90 Tagen wird das gelöscht.'),
+        h('p', {}, 'Nur wenn du Benachrichtigungen einschaltest, kennt der Server deine gemerkten Fahrten und die Push-Adresse deines Browsers. Fahrten löscht er 15 Minuten nach der Ankunft, alles andere, wenn du Benachrichtigungen ausschaltest oder dich abmeldest.')),
       h('div', { class: 'pane' }, h('h3', {}, 'Software'),
         h('p', {}, `${S.app.name} ${S.app.version}, Open Source unter MIT-Lizenz. `, S.app.source ? link('Quellcode auf GitHub', S.app.source) : null, '.'),
         h('p', { class: 'hint' }, 'Schrift: Inter (SIL Open Font License). Karte: Leaflet (BSD-Lizenz).'))]);

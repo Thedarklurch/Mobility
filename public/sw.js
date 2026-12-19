@@ -1,5 +1,5 @@
-/* Service Worker: hält die App-Dateien offline bereit. Fahrplandaten werden nie zwischengespeichert. */
-const CACHE = 'mobility-shell-1.6';
+/* Service Worker: hält die App-Dateien offline bereit und zeigt Benachrichtigungen. Fahrplandaten werden nie zwischengespeichert. */
+const CACHE = 'mobility-shell-1.7';
 const SHELL = [
   './', 'index.html', 'app.css', 'app.js', 'manifest.webmanifest',
   'app-icons/icon.svg', 'app-icons/icon-192.png', 'app-icons/icon-512.png', 'app-icons/favicon-32.png',
@@ -23,4 +23,47 @@ self.addEventListener('fetch', e => {
       return res;
     }).catch(() => caches.match(e.request).then(r => r || caches.match('index.html')))
   );
+});
+
+// ---------- Benachrichtigungen ----------
+self.addEventListener('push', e => {
+  let m = {};
+  try { m = e.data ? e.data.json() : {}; } catch { m = { title: 'Mobility', body: e.data ? e.data.text() : '' }; }
+  const opts = {
+    body: m.body || '',
+    tag: m.tag || undefined,
+    renotify: !!m.tag && !m.silent,
+    silent: !!m.silent,
+    icon: 'app-icons/icon-192.png',
+    badge: 'app-icons/icon-192.png',
+    data: { key: m.key || '', url: m.url || './', device: m.device || '' },
+  };
+  if (!m.silent && Array.isArray(m.vibrate)) opts.vibrate = m.vibrate;
+  if (Array.isArray(m.actions)) opts.actions = m.actions.slice(0, 2);
+  e.waitUntil(self.registration.showNotification(m.title || 'Mobility', opts));
+});
+
+self.addEventListener('notificationclick', e => {
+  const n = e.notification;
+  const d = n.data || {};
+  n.close();
+  if (e.action === 'mute') {
+    // „Bin nicht im Zug“: für diese Fahrt keine Aussteige-Hinweise mehr
+    e.waitUntil(fetch('api.php?a=push.mute', {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'X-Mobility': '1' },
+      body: JSON.stringify({ device: d.device, key: d.key }),
+    }).catch(() => {}));
+    return;
+  }
+  e.waitUntil((async () => {
+    const list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const own = list.find(c => new URL(c.url).origin === location.origin);
+    if (own) {
+      await own.focus();
+      own.postMessage({ type: 'openTrip', key: d.key });
+      return;
+    }
+    await self.clients.openWindow(new URL(d.url || './', self.registration.scope).href);
+  })());
 });

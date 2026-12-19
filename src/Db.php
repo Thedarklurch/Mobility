@@ -147,6 +147,32 @@ final class Db
                 platform VARCHAR(10) NOT NULL,
                 created_at INT NOT NULL
             )$tail",
+            "CREATE TABLE IF NOT EXISTS push_devices (
+                id $pk,
+                device_id VARCHAR(64) NOT NULL,
+                code_id INT NOT NULL,
+                endpoint VARCHAR(1000) NOT NULL,
+                p256dh VARCHAR(120) NOT NULL,
+                auth VARCHAR(40) NOT NULL,
+                prefs TEXT NOT NULL,
+                platform VARCHAR(10) NOT NULL DEFAULT 'other',
+                created_at INT NOT NULL,
+                last_seen INT NOT NULL
+            )$tail",
+            "CREATE TABLE IF NOT EXISTS push_trips (
+                id $pk,
+                device_id VARCHAR(64) NOT NULL,
+                trip_key VARCHAR(400) NOT NULL,
+                op VARCHAR(16) NOT NULL,
+                from_stop TEXT NOT NULL,
+                to_stop TEXT NOT NULL,
+                journey $big NOT NULL,
+                dep INT NOT NULL,
+                arr INT NOT NULL,
+                state TEXT NOT NULL,
+                checked_at INT NOT NULL DEFAULT 0,
+                updated_at INT NOT NULL
+            )$tail",
             "CREATE TABLE IF NOT EXISTS login_attempts (
                 id $pk,
                 ip_hash CHAR(64) NOT NULL,
@@ -165,6 +191,9 @@ final class Db
             ['sessions', 'idx_sessions_code', 'code_id'],
             ['stop_names', 'idx_stop_names_op', 'op'],
             ['stop_platforms', 'idx_stop_platforms_op', 'op, stop_name'],
+            ['push_devices', 'idx_push_devices_dev', 'device_id'],
+            ['push_trips', 'idx_push_trips_dev', 'device_id'],
+            ['push_trips', 'idx_push_trips_dep', 'dep, arr'],
         ];
         foreach ($indexes as [$table, $name, $cols]) {
             try {

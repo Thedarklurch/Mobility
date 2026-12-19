@@ -11,6 +11,7 @@ Dazu kommt eine **deutschlandweite** Suche für Fahrten zwischen den Städten.
 - Suchoptionen: Umstiege begrenzen, entspannt umsteigen, Verkehrsmittel wählen, stufenfreie Wege
 - Umschalter „Vor Ort | Deutschlandweit“ im Menü: vor Ort nur Haltestellen im Gebiet des Betriebs, deutschlandweit überall (inkl. Fernverkehr, soweit Transitous ihn kennt)
 - Fahrten merken (Lesezeichen), „Gemerkte Fahrten“ im Menü, „Deine nächste Fahrt“ auf der Startseite, Fortschritt unterwegs (Gefahrenes grau)
+- Benachrichtigungen (Web Push) für gemerkte Fahrten: Erinnerung vor der Abfahrt, Störungen (Ausfall, Verspätung, Gleiswechsel, gefährdeter Umstieg), Um- und Aussteige-Hinweise („Noch 3 Stationen“). Braucht einen Cronjob, siehe unten
 - Einstellungen: Start-Betrieb und -Ansicht, Hell/Dunkel, Schriftgröße, Abfahrtszeit als Minuten oder Uhrzeit, Favoriten sichern, Verlauf leeren
 - Favoriten pro Verkehrsbetrieb und für „Deutschlandweit“, nur auf dem Gerät gespeichert (Export/Import als Datei)
 - Farben und Logos je Verkehrsbetrieb, Hell/Dunkel, installierbar auf dem Homescreen
@@ -59,6 +60,26 @@ Alle Angaben ohne Gewähr. Fahrkarten verkauft die App nicht.
    und fragt nach dem Admin-Code (mindestens 12 Buchstaben oder Ziffern). Danach sperrt sie sich selbst.
 8. **Anmelden** und im Admin-Bereich Codes für Freunde anlegen, Logos hochladen, Haltestellen umbenennen.
 9. **Aufs Handy:** im Browser „App installieren“ bzw. „Zum Startbildschirm hinzufügen“.
+10. **Cronjob für Benachrichtigungen** einrichten (siehe nächster Abschnitt).
+
+### Cronjob für Benachrichtigungen
+
+Benachrichtigungen verschickt `cron.php`. Die Datei liegt neben `public`, also nicht im Web erreichbar, und läuft
+nur auf der Kommandozeile. Bei Netcup im Kundenpanel bzw. in Plesk unter *Geplante Aufgaben* (Cronjobs):
+
+- **Art:** PHP-Skript ausführen (oder Befehl: `php /pfad/zum/webspace/httpdocs/cron.php`)
+- **Skript:** `httpdocs/cron.php` (der Ordner, in dem auch `public` und `src` liegen)
+- **PHP-Version:** dieselbe wie für die Seite
+- **Ausführen:** jede Minute (Cron-Stil `* * * * *`)
+
+Ohne gemerkte Fahrten mit Benachrichtigungen ist ein Lauf nach wenigen Millisekunden fertig. Ein Lauf dauert höchstens
+20 Sekunden und fragt höchstens 25 Fahrten ab; zwei Läufe gleichzeitig verhindert eine Sperrdatei.
+Abgefragt wird sparsam: ab 2 Stunden vor der Abfahrt alle 15 Minuten, ab 30 Minuten vorher alle 3 Minuten, bis zur
+Ankunft. Gleiche Fahrten mehrerer Geräte werden nur einmal abgefragt. Ob der Cronjob läuft, zeigt das Admin-Panel
+unter „Benachrichtigungen“. Zum Ausprobieren auf der Kommandozeile: `php cron.php -v`.
+
+Für Web Push erzeugt die App beim ersten Bedarf ein eigenes Schlüsselpaar (VAPID) und legt es in der Datenbank ab.
+Die Benachrichtigungen gehen nur an die Push-Dienste von Google, Mozilla, Apple und Microsoft.
 
 ### Stolpersteine
 
@@ -95,6 +116,10 @@ Favoriten und Einstellungen bleiben im Browser. Der Server protokolliert pro Anf
 Betrieb, Art der Abfrage, Datenquelle, Antwortzeit und den Namen der Start- bzw. Abfahrtshaltestelle
 (für die Statistik). Einträge werden nach 90 Tagen gelöscht (`log_retention_days`). IP-Adressen werden nur
 gehasht und höchstens 24 Stunden zum Schutz vor dem Durchprobieren von Codes gespeichert.
+
+Wer Benachrichtigungen einschaltet, gibt dem Server zusätzlich: eine zufällige Gerätekennung, die Push-Adresse des
+Browsers, die gewählten Einstellungen und die gemerkten Fahrten (Start, Ziel, Verbindung). Fahrten werden 15 Minuten
+nach der Ankunft gelöscht, Geräte nach 60 Tagen ohne Nutzung, beim Ausschalten der Benachrichtigungen und beim Abmelden sofort.
 
 ## Lizenz
 
