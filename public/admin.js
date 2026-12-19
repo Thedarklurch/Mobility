@@ -145,6 +145,7 @@
         h('div', { class: 'kvgrid' },
           row('Geräte mit Benachrichtigungen', nf.format(p.devices)),
           row('Überwachte Fahrten', nf.format(p.trips)),
+          row('Gerade geteilte Fahrten', nf.format(p.shares || 0)),
           row('Benachrichtigungen heute', nf.format(today ? today.pushes : 0)),
           row('Abfragen des Cronjobs heute', nf.format(p.apiToday)),
           row('Letzter Lauf', last ? `${new Date(last.ts * 1000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} · ${last.ms} ms` : '–'),
@@ -182,6 +183,7 @@
     if (r === 'timeout') return 'Zeitüberschreitung';
     if (r === 'net') return 'Keine Verbindung';
     if (r === 'limit') return 'Zu viele Anfragen (HTTP 429)';
+    if (r === 'http401' || r === 'http403') return `Zugang abgelehnt (HTTP ${r.slice(4)}): Schlüssel oder Abo prüfen`;
     if (r === 'bad') return 'Unerwartete Antwort';
     const m = /^http(\d+)$/.exec(r || '');
     if (m) return +m[1] >= 500 ? `Serverfehler (HTTP ${m[1]})` : `Fehler (HTTP ${m[1]})`;
@@ -199,10 +201,22 @@
   function source(p) {
     const label = { ok: ['läuft', 'var(--ok)'], flaky: ['mit Aussetzern', 'var(--warn)'], down: ['zuletzt fehlgeschlagen', 'var(--bad)'], idle: ['keine Abfragen', 'var(--muted)'], off: ['nicht eingerichtet', 'var(--muted)'] }[p.state];
     const details = p.state === 'off' ? '' : p.state === 'idle' ? '' : ` · ${nf.format(p.ok)} ok, ${nf.format(p.errors)} Fehler${p.avgMs ? ` · Ø ${nf.format(p.avgMs)} ms` : ''}`;
+    // Verbindungstest für die DB-Echtzeit: genau eine Abfrage
+    const result = h('span', { class: 'errline', role: 'status' });
+    const testBtn = p.id === 'dbopenboards' && p.state !== 'off' ? h('button', { class: 'btn ghost small', onclick: async () => {
+      testBtn.disabled = true; result.textContent = 'Teste …';
+      try {
+        const r = await api('admin.dbtest', { body: {} });
+        result.textContent = r.ok ? `Test ok: DB antwortet in ${nf.format(r.ms)} ms (${r.entries} Abfahrten in Neubrandenburg)`
+          : r.reason === 'nokeys' ? 'Keine Schlüssel in config.php' : `Test fehlgeschlagen: ${reasonText(r.reason)}`;
+        result.style.color = r.ok ? 'var(--ok)' : 'var(--bad)';
+      } catch (e) { result.textContent = e.message; result.style.color = 'var(--bad)'; }
+      testBtn.disabled = false;
+    } }, 'Verbindung testen') : null;
     return h('div', { class: 'src' },
       h('span', { class: 'dot', style: `background:${label[1]}` }),
-      h('span', { class: 'nm' }, h('b', {}, p.name), h('span', {}, p.used + details), p.state === 'off' ? null : errorLine(p)),
-      h('span', { class: 'state', style: `color:${label[1]}` }, label[0]));
+      h('span', { class: 'nm' }, h('b', {}, p.name), h('span', {}, p.used + details), p.state === 'off' ? null : errorLine(p), testBtn ? result : null),
+      h('span', { class: 'state', style: 'display:flex;flex-direction:column;align-items:flex-end;gap:6px;color:' + label[1] }, label[0], testBtn));
   }
 
   function codesBox() {

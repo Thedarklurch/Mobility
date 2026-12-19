@@ -377,3 +377,46 @@ button.transfer{border:0;background:none;width:100%;text-align:left;cursor:point
 .pushlist,.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:15px}
 .pushlist{list-style:disc}
 .steps{list-style:decimal}
+.tripactions{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.tripactions .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.tripactions .btn svg{width:18px;height:18px}
+.sharelink{width:100%;box-sizing:border-box;padding:12px 14px;border-radius:14px;border:1px solid var(--line2);background:var(--field);color:var(--text);font:inherit;font-size:14px}
+.btn.endshare{color:var(--bad)}
+.pane .actions .btn svg{width:18px;height:18px;margin-right:8px;vertical-align:-3px}
+
+/* Menü (1.8) */
+.drawer{gap:0;padding-bottom:0}
+.drawer .mhead{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:0 4px 14px}
+.drawer .mhead .brand{display:block;font-size:28px;font-weight:800;letter-spacing:-.4px;line-height:1.15}
+.drawer .tagline{display:block;font-size:14px;color:var(--muted);margin-top:2px}
+.drawer .mbody{display:flex;flex-direction:column;gap:12px;flex:1;padding-bottom:16px}
+.drawer .mbody > .label{margin-top:8px}
+.drawer .mbody > .label:first-child{margin-top:0}
+.drawer .scope{background:var(--field);border-radius:18px;padding:5px}
+.drawer .scope button{min-height:48px;border-radius:14px;font-size:15px}
+.drawer .scope button[aria-pressed=true]{color:var(--accent-text)}
+.opcard{display:flex;align-items:center;gap:14px;padding:16px;border-radius:20px;border:1px solid var(--line);background:var(--card);text-align:left;width:100%;color:var(--text)}
+.opcard .opname,.oprow .opname{flex:1;min-width:0;display:flex;flex-direction:column}
+.opcard .opname b{font-size:20px}
+.opcard .opname span,.oprow .opname span{color:var(--muted);font-size:14px}
+.opcard .opkind{font-size:12px!important;font-weight:600}
+.opabbr.big{width:52px;height:52px;border-radius:16px}
+.mgroup{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:20px;overflow:hidden;background:var(--card)}
+.mrow{display:flex;align-items:center;gap:14px;padding:0 16px;min-height:56px;border:0;border-top:1px solid var(--line);background:none;width:100%;text-align:left;font-size:16px;font-weight:600;text-decoration:none;color:var(--text)}
+.mrow:first-child{border-top:0}
+.mrow > svg{color:var(--accent-text);width:22px;height:22px;flex-shrink:0}
+.mrow .mlabel{flex:1;min-width:0}
+.mrow .count,.mrow .countbadge{margin-left:0}
+.chev{display:inline-flex;color:var(--muted);flex-shrink:0}
+.chev svg{width:18px;height:18px}
+.chev.on{color:var(--accent-text)}
+.chev.on svg{width:22px;height:22px}
+.oprow{min-height:72px}
+.oprow b{font-size:16px}
+.oprow[aria-current=true]{background:var(--accent-soft)}
+.mback{display:inline-flex;align-items:center;gap:8px;border:0;background:none;color:var(--muted);font-size:15px;font-weight:600;padding:8px 0;min-height:44px}
+.mback svg{width:18px;height:18px}
+.mtitle{margin:0;font-size:26px;font-weight:800;letter-spacing:-.3px}
+.msearch{width:100%;box-sizing:border-box;min-height:50px;padding:0 16px;border-radius:16px;border:1px solid var(--line2);background:var(--field);color:var(--text);font:inherit;font-size:16px}
+.drawer .foot{position:sticky;bottom:0;margin:0 -16px;padding:14px 20px calc(14px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
+.drawer .foot b{color:var(--text)}

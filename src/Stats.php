@@ -23,7 +23,7 @@ final class Stats
         $yesterday = 0;
         foreach ($rows as $r) {
             $ts = (int) $r['ts'];
-            $isUser = $r['action'] !== 'cron' && in_array($r['status'], ['ok', 'cached', 'error', 'limited'], true);
+            $isUser = !in_array($r['action'], ['cron', 'share', 'db'], true) && in_array($r['status'], ['ok', 'cached', 'error', 'limited'], true);
             if ($isUser && $ts >= $todayStart) {
                 $today++;
             } elseif ($isUser && $ts >= $todayStart - 86400) {
@@ -33,7 +33,7 @@ final class Stats
                 $inRange[] = $r;
             }
         }
-        $user = array_values(array_filter($inRange, fn ($r) => $r['action'] !== 'cron' && in_array($r['status'], ['ok', 'cached', 'error', 'limited'], true)));
+        $user = array_values(array_filter($inRange, fn ($r) => !in_array($r['action'], ['cron', 'share', 'db'], true) && in_array($r['status'], ['ok', 'cached', 'error', 'limited'], true)));
 
         // Zeitverlauf: bei "Heute" stündlich, sonst täglich
         $series = [];
@@ -126,7 +126,7 @@ final class Stats
         // Datenquellen (letzte 24 Stunden)
         $since = $now - 86400;
         $providers = [];
-        foreach (['transitous', 'bvgrest', 'vbbrest', 'geofox'] as $pid) {
+        foreach (['transitous', 'bvgrest', 'vbbrest', 'geofox', DbRealtime::PROVIDER] as $pid) {
             $pRows = array_filter($rows, fn ($r) => $r['provider'] === $pid && (int) $r['ts'] >= $since && in_array($r['status'], ['ok', 'perror'], true));
             $good = array_filter($pRows, fn ($r) => $r['status'] === 'ok');
             $bad = count($pRows) - count($good);
@@ -134,6 +134,7 @@ final class Stats
             $lastBad = $bad ? max(array_map(fn ($r) => (int) $r['ts'], array_filter($pRows, fn ($r) => $r['status'] === 'perror'))) : null;
             $state = match (true) {
                 $pid === 'geofox' && !Geofox::isConfigured() => 'off',
+                $pid === DbRealtime::PROVIDER && !DbRealtime::configured() => 'off',
                 count($pRows) === 0 => 'idle',
                 $lastBad !== null && ($lastOk === null || $lastBad > $lastOk) => 'down',
                 $bad >= 3 => 'flaky',
@@ -162,7 +163,7 @@ final class Stats
         }
 
         $transitousToday = count(array_filter($rows, fn ($r) => (int) $r['ts'] >= $todayStart
-            && $r['provider'] === 'transitous' && in_array($r['action'], ['journeys', 'cron'], true) && $r['status'] === 'ok'));
+            && $r['provider'] === 'transitous' && in_array($r['action'], ['journeys', 'cron', 'share'], true) && $r['status'] === 'ok'));
         $limitedToday = count(array_filter($rows, fn ($r) => (int) $r['ts'] >= $todayStart && $r['status'] === 'limited'));
         $errors24 = count(array_filter($rows, fn ($r) => (int) $r['ts'] >= $since && $r['status'] === 'error'));
 
@@ -189,6 +190,7 @@ final class Stats
             'push' => PushCron::status() + [
                 'apiToday' => count(array_filter($rows, fn ($r) => (int) $r['ts'] >= $todayStart && $r['action'] === 'cron' && $r['status'] === 'ok')),
                 'now' => $now,
+                'shares' => Share::activeCount(),
             ],
             'version' => MOBILITY_VERSION,
         ];
@@ -207,6 +209,9 @@ final class Stats
         }
         if ($pid === 'geofox' && !Geofox::isConfigured()) {
             return 'HVV, sobald Zugangsdaten eingetragen sind';
+        }
+        if ($pid === DbRealtime::PROVIDER) {
+            return DbRealtime::configured() ? 'Züge an DB-Bahnhöfen (Ergänzung)' : 'Züge an DB-Bahnhöfen, sobald der Schlüssel eingetragen ist';
         }
         return $uses ? implode(', ', $uses) : 'nicht genutzt';
     }

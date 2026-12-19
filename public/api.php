@@ -105,7 +105,7 @@ try {
             }
             $user = Auth::requireUser();
             $b = body();
-            respond(Transit::journeys(
+            respond(Transit::enrichMatching(Transit::journeys(
                 $user,
                 (string) ($b['op'] ?? ''),
                 $b['from'] ?? [],
@@ -113,7 +113,7 @@ try {
                 parse_time($b['time'] ?? null),
                 (bool) ($b['arriveBy'] ?? false),
                 is_array($b['opts'] ?? null) ? $b['opts'] : []
-            ));
+            ), $b['enrich'] ?? null));
 
         case 'push.key':
             Auth::requireUser();
@@ -135,6 +135,25 @@ try {
                 'push.sync' => Push::sync($user, $b['device'] ?? '', $b['trips'] ?? []),
             });
 
+        case 'share.get':
+            // öffentlich: wer den Link hat, darf die Fahrt sehen
+            header('X-Robots-Tag: noindex, nofollow');
+            respond(Share::view($_GET['id'] ?? ''));
+
+        case 'share.create':
+        case 'share.replace':
+        case 'share.end':
+            if (!$isPost) {
+                respond(['error' => 'Nur POST.'], 405);
+            }
+            $user = Auth::requireUser();
+            $b = body();
+            respond(match ($action) {
+                'share.create' => Share::create($user, $b['trip'] ?? null),
+                'share.replace' => Share::replace($user, $b['id'] ?? '', $b['token'] ?? '', $b['trip'] ?? null),
+                'share.end' => Share::end($user, $b['id'] ?? '', $b['token'] ?? ''),
+            });
+
         case 'push.mute':
             // aus der Benachrichtigung heraus („Bin nicht im Zug“): die geheime Gerätekennung reicht als Nachweis
             if (!$isPost) {
@@ -142,6 +161,13 @@ try {
             }
             $b = body();
             respond(Push::mute($b['device'] ?? '', $b['key'] ?? ''));
+
+        case 'admin.dbtest':
+            if (!$isPost) {
+                respond(['error' => 'Nur POST.'], 405);
+            }
+            Auth::requireAdmin();
+            respond(DbRealtime::check());
 
         case 'admin.stats':
             Auth::requireAdmin();
@@ -182,6 +208,7 @@ try {
                 Db::run('DELETE FROM codes WHERE id = ?', [$id]);
                 Db::run('DELETE FROM push_trips WHERE device_id IN (SELECT device_id FROM push_devices WHERE code_id = ?)', [$id]);
                 Db::run('DELETE FROM push_devices WHERE code_id = ?', [$id]);
+                Db::run('DELETE FROM shares WHERE code_id = ?', [$id]);
                 respond(['ok' => true, 'loggedOut' => $id === $me['id']]);
             }
             if (array_key_exists('active', body())) {

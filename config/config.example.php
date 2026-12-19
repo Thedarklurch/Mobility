@@ -49,6 +49,14 @@ return [
     ],
 
 
+    // ----- Echtzeit der Deutschen Bahn (freiwillig) -----
+    // Gleiswechsel, Verspätungen und Ausfälle von Zügen direkt von der DB. Schlüssel kostenlos auf
+    // developers.deutschebahn.com: Konto anlegen, Anwendung erstellen, „OpenBoards“ abonnieren (Free Plan).
+    // Leer lassen = aus. Die Werte nur hier eintragen, nirgendwo sonst weitergeben.
+    'db_client_id' => '',
+    'db_api_key'   => '',
+
+
     // ----- Karte für Fußwege (kannst du so lassen) -----
     // Standard: OpenStreetMap. Bei einem anderen Anbieter auch public/.htaccess (img-src) anpassen.
     'map_tiles'       => 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',

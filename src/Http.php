@@ -29,6 +29,16 @@ final class Http
         return self::request('POST', $url, $body, $headers, $timeout);
     }
 
+    /** Rohe Antwort (z. B. XML) ohne JSON-Auswertung. */
+    public static function getRaw(string $url, array $headers = [], int $timeout = 12): string
+    {
+        if (self::$fake !== null) {
+            $result = (self::$fake)($url, 'GET', null);
+            return is_array($result) ? json_encode($result) : (string) $result;
+        }
+        return self::fetch('GET', $url, null, $headers, $timeout, false);
+    }
+
     /** Wie http_build_query, aber Arrays werden als wiederholte Parameter gesendet und true/false als Text. */
     public static function buildQuery(array $query): string
     {
@@ -53,8 +63,13 @@ final class Http
             $result = (self::$fake)($url, $method, $body);
             return is_array($result) ? $result : self::decode((string) $result, $url);
         }
+        return self::decode(self::fetch($method, $url, $body, $headers, $timeout, true), $url);
+    }
+
+    private static function fetch(string $method, string $url, ?string $body, array $headers, int $timeout, bool $json): string
+    {
         $ch = curl_init($url);
-        $h = array_merge(['Accept: application/json'], $headers);
+        $h = $json ? array_merge(['Accept: application/json'], $headers) : $headers;
         curl_setopt_array($ch, [
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_FOLLOWLOCATION => false,
@@ -82,7 +97,7 @@ final class Http
         if ($status >= 400) {
             throw new ProviderError('Datenquelle antwortet mit HTTP ' . $status, 'http' . $status);
         }
-        return self::decode((string) $raw, $url);
+        return (string) $raw;
     }
 
     private static function decode(string $raw, string $url): array

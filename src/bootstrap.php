@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-const MOBILITY_VERSION = '1.7';
+const MOBILITY_VERSION = '1.8';
 const MOBILITY_ROOT = __DIR__ . '/..';
 
 date_default_timezone_set('Europe/Berlin');
@@ -22,6 +22,8 @@ require __DIR__ . '/Platforms.php';
 require __DIR__ . '/WebPush.php';
 require __DIR__ . '/Push.php';
 require __DIR__ . '/PushCron.php';
+require __DIR__ . '/Share.php';
+require __DIR__ . '/DbRealtime.php';
 require __DIR__ . '/Transit.php';
 require __DIR__ . '/Stats.php';
 

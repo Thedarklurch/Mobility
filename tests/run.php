@@ -120,7 +120,7 @@ RequestLog::add($u['id'], 'kvb', 'stops', 'transitous', 'ok', 10, '');
 StopNames::ensureTable();
 check('alte Statistik auf vvw umgeschrieben', (int) Db::value("SELECT COUNT(*) FROM requests WHERE op = 'rsag'") === 0 && (int) Db::value("SELECT COUNT(*) FROM requests WHERE op = 'vvw'") >= 1);
 check('alte Statistik auf vrs umgeschrieben', (int) Db::value("SELECT COUNT(*) FROM requests WHERE op = 'kvb'") === 0);
-check('Umstellung läuft nur einmal', Db::setting('schema_version') === '6');
+check('Umstellung läuft nur einmal', Db::setting('schema_version') === '7');
 $km = fn ($a, $b, $c, $d) => 6371 * 2 * asin(sqrt(sin(deg2rad($c - $a) / 2) ** 2 + cos(deg2rad($a)) * cos(deg2rad($c)) * sin(deg2rad($d - $b) / 2) ** 2));
 $v = Operators::get('vrs');
 check('VRS: Leverkusen-Opladen drin', $km($v['lat'], $v['lon'], 51.0700, 7.0050) < $v['radiusKm']);
@@ -418,6 +418,107 @@ Http::$fake = $saveFake;
 $bvgSrc = array_values(array_filter(Stats::overview(1)['providers'], fn ($p) => $p['id'] === 'bvgrest'))[0] ?? null;
 check('Fehlergrund gespeichert', ($bvgSrc['lastError']['reason'] ?? '') === 'http503' && ($bvgSrc['reasons']['http503'] ?? 0) >= 1, json_encode($bvgSrc));
 check('ein Fehler ist noch kein „mit Aussetzern“', in_array($bvgSrc['state'] ?? '', ['ok', 'down'], true), $bvgSrc['state'] ?? '');
+
+echo "Geteilte Fahrten\n";
+$T2 = time();
+$iso2 = fn ($t) => date('c', $t);
+$pt2 = fn ($name, $t) => ['name' => $name, 'time' => $iso2($t), 'planned' => $iso2($t), 'platform' => null];
+$shareTrip = ['key' => 'neusw|tr:1|tr:2|y|Bus 5', 'op' => 'neusw', 'from' => ['id' => 'tr:1', 'name' => 'Markt'], 'to' => ['id' => 'tr:2', 'name' => 'Ziel'],
+    'j' => ['dep' => $iso2($T2 + 600), 'arr' => $iso2($T2 + 1800), 'plannedDep' => $iso2($T2 + 600), 'plannedArr' => $iso2($T2 + 1800),
+        'legs' => [['line' => 'Bus 5', 'direction' => 'Ost', 'mode' => 'bus', 'from' => $pt2('Markt', $T2 + 600), 'to' => $pt2('Ziel', $T2 + 1800), 'stops' => []]]]];
+$sh = Share::create($u, $shareTrip);
+check('Link hat Betrieb und 16 Zufallszeichen, keine Haltestellen', (bool) preg_match('#^fahrt/neusw-[A-Za-z0-9]{16}$#', $sh['path']) && !str_contains($sh['path'], 'tr:'), $sh['path']);
+check('Schlüssel nur als Hash gespeichert', Db::value('SELECT token_hash FROM shares WHERE id = ?', [$sh['id']]) === hash('sha256', $sh['token']));
+$saveFake = Http::$fake;
+Http::$fake = fn () => throw new ProviderError('offline', 'net');
+$v = Share::view($sh['id']);
+$codeName = Db::value('SELECT name FROM codes WHERE id = ?', [$u['id']]);
+check('Ansicht ohne Anmeldung zeigt Name und Fahrt', $v['ended'] === false && $v['name'] === (strtok((string) $codeName, ' ') ?: 'Jemand') && $v['from'] === 'Markt' && $v['j']['legs'][0]['line'] === 'Bus 5', json_encode($v));
+check('Ablauf 15 min nach Ankunft', $v['expiresAt'] === $T2 + 1800 + 900);
+check('Ansicht verrät keine Haltestellen-IDs', !str_contains(json_encode($v), 'tr:1'));
+try { Share::view('neusw-AAAAAAAAAAAAAAAA'); check('unbekannter Link → 404', false); } catch (UserError $e) { check('unbekannter Link → 404', $e->status === 404); }
+try { Share::view('../../etc'); check('kaputte Kennung abgelehnt', false); } catch (UserError $e) { check('kaputte Kennung abgelehnt', $e->status === 404); }
+$other = $u; $other['id'] = $u['id'] + 999;
+try { Share::end($other, $sh['id'], $sh['token']); check('fremder Code darf nicht beenden', false); } catch (UserError $e) { check('fremder Code darf nicht beenden', $e->status === 403); }
+try { Share::end($u, $sh['id'], 'falsch'); check('falscher Schlüssel abgelehnt', false); } catch (UserError $e) { check('falscher Schlüssel abgelehnt', $e->status === 403); }
+$t3 = $shareTrip; $t3['key'] = 'neu'; $t3['j']['legs'][0]['line'] = 'Bus 6'; $t3['j']['arr'] = $t3['j']['plannedArr'] = $iso2($T2 + 2400);
+$r = Share::replace($u, $sh['id'], $sh['token'], $t3);
+$v = Share::view($sh['id']);
+check('Ersetzen behält den Link', $r['id'] === $sh['id'] && $v['j']['legs'][0]['line'] === 'Bus 6' && $v['expiresAt'] === $T2 + 2400 + 900);
+check('nach Ablauf: beendet', Share::view($sh['id'], $T2 + 2400 + 901)['ended'] === true);
+Share::end($u, $sh['id'], $sh['token']);
+check('manuell beendet', Share::view($sh['id'])['ended'] === true);
+$old = $shareTrip; $old['j']['arr'] = $old['j']['plannedArr'] = $iso2($T2 - 3600);
+try { Share::create($u, $old); check('vergangene Fahrt nicht teilbar', false); } catch (UserError) { check('vergangene Fahrt nicht teilbar', true); }
+Cache::clear();
+$blocked = false;
+for ($i = 0; $i < 45; $i++) { try { Share::view($sh['id']); } catch (UserError $e) { $blocked = $e->status === 429; break; } }
+check('Aufrufe pro Minute begrenzt', $blocked);
+Cache::clear();
+Http::$fake = $saveFake;
+
+echo "DB-Echtzeit (OpenBoards)\n";
+check('Linie RE5 (3509) ↔ RE/5', DbRealtime::lineMatches('RE5 (3509)', ['cat' => 'RE', 'num' => '3509', 'line' => '5']));
+check('Linie RE 5 ↔ RE/RE5', DbRealtime::lineMatches('RE 5', ['cat' => 'RE', 'num' => '3511', 'line' => 'RE5']));
+check('Linie ICE 931 ↔ Zugnummer', DbRealtime::lineMatches('ICE 931', ['cat' => 'ICE', 'num' => '931', 'line' => '']));
+check('Linie S1 ↔ S/1', DbRealtime::lineMatches('S1', ['cat' => 'S', 'num' => '31119', 'line' => '1']));
+check('RE5 ≠ RE51', !DbRealtime::lineMatches('RE5', ['cat' => 'RE', 'num' => '79000', 'line' => '51']));
+check('Namen: „Neubrandenburg, Bahnhof“ = „Neubrandenburg“', DbRealtime::norm('Neubrandenburg, Bahnhof') === DbRealtime::norm('Neubrandenburg'));
+check('Namen: Hbf = Hauptbahnhof', DbRealtime::norm('Berlin Hbf') === DbRealtime::norm('Berlin Hauptbahnhof'));
+check('Bahnhof über die Lage (Neubrandenburg)', DbRealtime::eva('Neubrandenburg, Bahnhof (Bus)', 53.5615, 13.2610) === '8010241');
+check('Bahnhof über den Namen', DbRealtime::eva('Rostock Hbf') === '8010304');
+check('Bushaltestelle weit weg: kein Bahnhof', DbRealtime::eva('Datzeberg', 53.575, 13.30) === null);
+DbRealtime::$forceConfigured = true;
+Cache::clear();
+$dbCalls = [];
+$saveFake = Http::$fake;
+Http::$fake = function ($url, $method, $body) use (&$dbCalls) {
+    $dbCalls[] = [$url, $body];
+    $q = json_decode((string) $body, true);
+    $eva = $q['stopPlaceOrStation']['evaNumbers'][0] ?? '';
+    if ($method === 'POST' && str_ends_with($url, '/departures') && $eva === '8010241') {
+        return ['departures' => [
+            ['evaNumber' => '8010241', 'journeyId' => 'j1', 'timeSchedule' => '2026-12-19T10:30:00+01:00', 'time' => '2026-12-19T10:36:00+01:00', 'timeType' => 'PREVIEW',
+             'platform' => ['name' => '4'], 'platformSchedule' => ['name' => '3'], 'transport' => ['type' => 'REGIONAL_TRAIN', 'category' => 'RE', 'journeyNumber' => 3509, 'line' => ['name' => '5']]],
+            ['evaNumber' => '8010241', 'journeyId' => 'j2', 'timeSchedule' => '2026-12-19T10:30:00+01:00', 'time' => '2026-12-19T10:30:00+01:00', 'timeType' => 'SCHEDULE',
+             'platform' => ['name' => '1'], 'transport' => ['type' => 'REGIONAL_TRAIN', 'category' => 'RB', 'journeyNumber' => 1234, 'line' => ['name' => '12']]],
+        ], 'meta' => ['consideredStopPlaces' => ['8010241']]];
+    }
+    if ($method === 'POST' && str_ends_with($url, '/arrivals') && $eva === '8011160') {
+        return ['arrivals' => [
+            ['evaNumber' => '8011160', 'journeyId' => 'j1', 'timeSchedule' => '2026-12-19T12:15:00+01:00', 'time' => '2026-12-19T12:21:00+01:00', 'timeType' => 'PREVIEW',
+             'cancelled' => true, 'transport' => ['type' => 'REGIONAL_TRAIN', 'category' => 'RE', 'journeyNumber' => 3509, 'line' => ['name' => '5']]],
+        ]];
+    }
+    throw new ProviderError('HTTP 404', 'http404');
+};
+$base = strtotime('2026-12-19 10:30:00');
+$jdb = ['dep' => date('c', $base), 'arr' => date('c', $base + 6300), 'plannedDep' => date('c', $base), 'plannedArr' => date('c', $base + 6300),
+    'legs' => [
+        ['mode' => 'rail', 'line' => 'RE5 (3509)', 'from' => ['name' => 'Neubrandenburg', 'time' => date('c', $base), 'planned' => date('c', $base), 'platform' => '3', 'lat' => 53.5617, 'lon' => 13.2613],
+         'to' => ['name' => 'Berlin Hbf', 'time' => date('c', $base + 6300), 'planned' => date('c', $base + 6300), 'platform' => null, 'lat' => 52.5251, 'lon' => 13.3694], 'stops' => []],
+    ]];
+$e = DbRealtime::enrichJourney($jdb, $base - 1200);
+check('Abfahrt: +6 min und Gleis 4 von der DB', $e['legs'][0]['from']['platform'] === '4' && $e['legs'][0]['delayMin'] === 6 && !empty($e['dbRealtime']), json_encode($e['legs'][0]));
+check('Ankunft am Ziel fällt aus (Halt entfällt)', !empty($e['legs'][0]['to']['cancelled']));
+check('Nachbarzug zur selben Minute nicht verwechselt', ($e['legs'][0]['from']['time'] ?? '') === date('c', $base + 360));
+$req = json_decode((string) $dbCalls[0][1], true);
+check('Anfrage im OpenBoards-Format', str_contains($dbCalls[0][0], '/open-boards/v1/') && ($req['stopPlaceOrStation']['evaNumbers'][0] ?? '') === '8010241' && isset($req['timeWindow']['timeStart'], $req['timeWindow']['timeEnd']), json_encode($dbCalls[0]));
+$calls = count($dbCalls);
+DbRealtime::enrichJourney($jdb, $base - 1200);
+check('zweiter Abruf kommt aus dem Zwischenspeicher', count($dbCalls) === $calls, (string) (count($dbCalls) - $calls));
+$deps = [['line' => 'RE5 (3509)', 'mode' => 'rail', 'planned' => date('c', $base), 'when' => date('c', $base), 'platform' => '3', 'delayMin' => 0, 'cancelled' => false],
+         ['line' => 'Bus 5', 'mode' => 'bus', 'planned' => date('c', $base), 'when' => date('c', $base), 'platform' => null, 'delayMin' => 0, 'cancelled' => false]];
+$d2 = DbRealtime::enrichDepartures(['name' => 'Neubrandenburg, Bahnhof', 'lat' => 53.5617, 'lon' => 13.2613], $deps);
+check('Abfahrtstafel: Zug ergänzt, Bus unverändert', $d2[0]['platform'] === '4' && $d2[0]['delayMin'] === 6 && $d2[1] === $deps[1], json_encode($d2));
+Cache::clear();
+Http::$fake = fn () => throw new ProviderError('HTTP 403', 'http403');
+check('Kein Abo / DB nicht erreichbar → Fahrt bleibt unverändert', DbRealtime::enrichJourney($jdb, $base - 1200) === $jdb);
+DbRealtime::$forceConfigured = false;
+check('ohne Schlüssel: nichts wird abgefragt', DbRealtime::enrichJourney($jdb) === $jdb);
+DbRealtime::$forceConfigured = null;
+Http::$fake = $saveFake;
+Cache::clear();
 
 echo $fails === 0 ? "\nAlle Tests bestanden.\n" : "\n$fails Test(s) fehlgeschlagen.\n";
 exit($fails === 0 ? 0 : 1);

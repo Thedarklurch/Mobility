@@ -129,12 +129,14 @@ final class BvgRest extends Provider
                     'color' => null,
                     'direction' => $walk ? null : ($leg['direction'] ?? null),
                     'from' => [
+                        'id' => ($leg['origin']['type'] ?? '') === 'stop' || ($leg['origin']['type'] ?? '') === 'station' ? $this->prefix() . $leg['origin']['id'] : null,
                         'name' => (string) ($leg['origin']['name'] ?? ''),
                         'time' => $dep ?? $pDep,
                         'planned' => $pDep,
                         'platform' => $leg['departurePlatform'] ?? ($leg['plannedDeparturePlatform'] ?? null),
                     ] + self::placeCoord($leg['origin'] ?? []),
                     'to' => [
+                        'id' => ($leg['destination']['type'] ?? '') === 'stop' || ($leg['destination']['type'] ?? '') === 'station' ? $this->prefix() . $leg['destination']['id'] : null,
                         'name' => (string) ($leg['destination']['name'] ?? ''),
                         'time' => $arr ?? $pArr,
                         'planned' => $pArr,

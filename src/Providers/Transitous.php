@@ -167,12 +167,14 @@ final class Transitous extends Provider
                     'color' => $walk ? null : self::color($leg['routeColor'] ?? null),
                     'direction' => $walk ? null : ($leg['headsign'] ?? null),
                     'from' => [
+                        'id' => !empty($leg['from']['stopId']) ? $this->prefix() . $leg['from']['stopId'] : null,
                         'name' => (string) ($leg['from']['name'] ?? ''),
                         'time' => $leg['startTime'] ?? null,
                         'planned' => $leg['scheduledStartTime'] ?? ($leg['startTime'] ?? null),
                         'platform' => $leg['from']['track'] ?? ($leg['from']['scheduledTrack'] ?? null),
                     ] + self::coord($leg['from']['lat'] ?? null, $leg['from']['lon'] ?? null),
                     'to' => [
+                        'id' => !empty($leg['to']['stopId']) ? $this->prefix() . $leg['to']['stopId'] : null,
                         'name' => (string) ($leg['to']['name'] ?? ''),
                         'time' => $leg['endTime'] ?? null,
                         'planned' => $leg['scheduledEndTime'] ?? ($leg['endTime'] ?? null),

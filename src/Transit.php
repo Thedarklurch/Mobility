@@ -25,6 +25,7 @@ final class Transit
             'bvgrest' => 'v6.bvg.transport.rest',
             'vbbrest' => 'v6.vbb.transport.rest',
             'geofox' => 'Geofox (HVV)',
+            DbRealtime::PROVIDER => 'DB OpenBoards (Echtzeit)',
             default => $id,
         };
     }
@@ -54,9 +55,39 @@ final class Transit
         $stop = self::cleanStop($stop);
         $ttl = $time === null ? 30 : 120;
         $timeKey = $time === null ? 'now:' . intdiv(time(), 30) : (string) $time;
-        return StopNames::apply($op['id'], Platforms::departures($op['id'], $stop, self::run($user, $op, 'departures', self::ordered($op, [$stop]), $stop['name'], $ttl,
+        $res = StopNames::apply($op['id'], Platforms::departures($op['id'], $stop, self::run($user, $op, 'departures', self::ordered($op, [$stop]), $stop['name'], $ttl,
             fn (Provider $p) => ['departures' => $p->departures($op, $stop, $time)],
             "dep|{$op['id']}|{$stop['id']}|{$stop['lat']},{$stop['lon']}|$timeKey")));
+        if (DbRealtime::configured() && !empty($res['departures'])) {
+            $before = json_encode($res['departures']);
+            $res['departures'] = DbRealtime::enrichDepartures($stop, $res['departures']);
+            if (json_encode($res['departures']) !== $before) {
+                $res['attribution'][] = DbRealtime::attribution();
+            }
+        }
+        return $res;
+    }
+
+    /** Gemerkte Fahrt: die passende Verbindung (gleiche Linien, Soll-Abfahrt ±90 s) mit DB-Echtzeit ergänzen. */
+    public static function enrichMatching(array $res, mixed $want): array
+    {
+        if (!DbRealtime::configured() || !is_array($want) || empty($res['journeys'])) {
+            return $res;
+        }
+        $at = strtotime((string) ($want['plannedDep'] ?? ''));
+        $sig = (string) ($want['sig'] ?? '');
+        foreach ($res['journeys'] as $i => $j) {
+            $pd = strtotime((string) ($j['plannedDep'] ?? $j['dep'] ?? ''));
+            if ($at && $pd && abs($pd - $at) <= 90 && PushCron::lineSig($j) === $sig) {
+                $e = DbRealtime::enrichJourney($j);
+                if (!empty($e['dbRealtime'])) {
+                    $res['journeys'][$i] = self::markJourneys([$e])[0];
+                    $res['attribution'][] = DbRealtime::attribution();
+                }
+                break;
+            }
+        }
+        return $res;
     }
 
     public static function journeys(array $user, string $opId, array $from, array $to, ?int $time, bool $arriveBy, array $opts = []): array
@@ -72,12 +103,12 @@ final class Transit
     }
 
     /** Verbindungssuche für den Cronjob: ohne Nutzer und ohne Anfragegrenze, teilt sich den Zwischenspeicher mit der App. */
-    public static function journeysCron(string $opId, array $from, array $to, int $time): array
+    public static function journeysCron(string $opId, array $from, array $to, int $time, string $action = 'cron'): array
     {
         $op = Operators::get($opId);
         $from = self::cleanStop($from);
         $to = self::cleanStop($to);
-        return StopNames::apply($op['id'], Platforms::journeys($op['id'], self::run(['id' => 0], $op, 'cron', self::ordered($op, [$from, $to]), $from['name'], 60,
+        return StopNames::apply($op['id'], Platforms::journeys($op['id'], self::run(['id' => 0], $op, $action, self::ordered($op, [$from, $to]), $from['name'], 60,
             fn (Provider $p) => ['journeys' => self::markJourneys($p->journeys($op, $from, $to, $time, false, []))],
             "jrn|{$op['id']}|{$from['id']}|{$to['id']}|$time|d|[]")));
     }

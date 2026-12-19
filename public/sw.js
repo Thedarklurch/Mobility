@@ -1,5 +1,5 @@
 /* Service Worker: hält die App-Dateien offline bereit und zeigt Benachrichtigungen. Fahrplandaten werden nie zwischengespeichert. */
-const CACHE = 'mobility-shell-1.7';
+const CACHE = 'mobility-shell-1.8';
 const SHELL = [
   './', 'index.html', 'app.css', 'app.js', 'manifest.webmanifest',
   'app-icons/icon.svg', 'app-icons/icon-192.png', 'app-icons/icon-512.png', 'app-icons/favicon-32.png',
@@ -15,7 +15,7 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
-  if (url.pathname.endsWith('api.php') || url.pathname.includes('admin') || url.pathname.endsWith('install.php')) return;
+  if (url.pathname.endsWith('api.php') || url.pathname.includes('admin') || url.pathname.endsWith('install.php') || url.pathname.includes('/fahrt')) return;
   // Erst Netz (damit Updates sofort ankommen), offline aus dem Speicher
   e.respondWith(
     fetch(e.request).then(res => {

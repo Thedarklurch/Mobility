@@ -22,6 +22,8 @@ final class RequestLog
         Db::run('DELETE FROM requests WHERE ts < ?', [time() - $days * 86400]);
         Db::run('DELETE FROM login_attempts WHERE ts < ?', [time() - 86400]);
         Db::run('DELETE FROM sessions WHERE last_seen < ?', [time() - 86400 * (int) cfg('session_days', 180)]);
+        // Geteilte Fahrten einen Tag nach Ablauf ganz löschen
+        Db::run('DELETE FROM shares WHERE expires_at < ? OR (ended_at IS NOT NULL AND ended_at < ?)', [time() - 86400, time() - 86400]);
         // Benachrichtigungen: Fahrten 15 Minuten nach Ankunft, Geräte nach 60 Tagen ohne Nutzung
         Db::run('DELETE FROM push_trips WHERE arr < ?', [time() - 900]);
         foreach (Db::all('SELECT device_id FROM push_devices WHERE last_seen < ?', [time() - 86400 * 60]) as $r) {

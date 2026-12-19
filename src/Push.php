@@ -129,7 +129,7 @@ final class Push
     }
 
     /** Nur das, was der Cronjob braucht; alles andere fällt weg. */
-    private static function cleanTrip(mixed $t): ?array
+    public static function cleanTrip(mixed $t): ?array
     {
         if (!is_array($t) || !is_array($t['j'] ?? null) || !is_array($t['j']['legs'] ?? null)) {
             return null;

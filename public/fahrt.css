@@ -1,0 +1,30 @@
+/* Ansicht einer geteilten Fahrt (ohne Anmeldung) */
+.share .head{gap:6px;padding-bottom:26px}
+.share .head h1{margin:0;font-size:26px;font-weight:800;letter-spacing:-.01em}
+.share .head .route{font-size:16px;font-weight:600;opacity:.85}
+.sh-wrap{display:flex;flex-direction:column;gap:14px;padding:18px 16px 32px;max-width:640px;margin:0 auto;width:100%;box-sizing:border-box}
+.sh-card{background:var(--card);border-radius:22px;padding:18px 18px;box-shadow:0 1px 0 var(--line)}
+.sh-status{display:flex;flex-direction:column;gap:4px}
+.sh-status .big{font-size:22px;font-weight:800}
+.sh-status .sub{font-size:15px;color:var(--muted)}
+.sh-status.bad{background:var(--bad-soft)}
+.sh-status.bad .big{color:var(--bad)}
+.sh-legs{display:flex;flex-direction:column}
+.sh-leg{display:grid;grid-template-columns:56px 1fr;gap:4px 12px;padding:12px 0;border-top:1px solid var(--line)}
+.sh-leg:first-child{border-top:0;padding-top:0}
+.sh-leg:last-child{padding-bottom:0}
+.sh-leg .t{font-weight:700;font-variant-numeric:tabular-nums;font-size:16px}
+.sh-leg .t small{display:block;font-size:13px;font-weight:600}
+.sh-leg .late{color:var(--bad)}
+.sh-leg .ontime{color:var(--ok)}
+.sh-leg .what{display:flex;flex-direction:column;gap:3px;min-width:0}
+.sh-leg .stop{font-weight:600}
+.sh-leg .meta{font-size:14px;color:var(--muted)}
+.sh-chip{display:inline-flex;align-items:center;align-self:flex-start;gap:6px;padding:3px 10px;border-radius:8px;background:var(--accent-soft);color:var(--accent-text);font-weight:700;font-size:14px}
+.sh-leg.walk .what{color:var(--muted);font-size:14px}
+.sh-leg.past{opacity:.5}
+.sh-leg.now .sh-chip{background:var(--accent);color:var(--accent-ink)}
+.sh-leg.gone .sh-chip{background:var(--bad-soft);color:var(--bad);text-decoration:line-through}
+.sh-now{font-size:14px;font-weight:700;color:var(--accent-text)}
+.sh-foot{font-size:13px;color:var(--muted);text-align:center;line-height:1.6}
+.sh-foot a{color:inherit}

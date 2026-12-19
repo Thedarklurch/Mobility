@@ -141,11 +141,11 @@ final class PushCron
     }
 
     /** Fahrt neu suchen und die passende Verbindung heraussuchen (gleiche Linien, Soll-Abfahrt ±90 Sekunden). */
-    private static function refresh(array $r, array $j): ?array
+    public static function refresh(array $r, array $j, string $action = 'cron'): ?array
     {
         $want = strtotime((string) ($j['plannedDep'] ?? $j['dep']));
         try {
-            $res = Transit::journeysCron($r['op'], json_decode((string) $r['from_stop'], true), json_decode((string) $r['to_stop'], true), $want - 60);
+            $res = Transit::journeysCron($r['op'], json_decode((string) $r['from_stop'], true), json_decode((string) $r['to_stop'], true), $want - 60, $action);
         } catch (Throwable $e) {
             return null;
         }
@@ -153,7 +153,7 @@ final class PushCron
         foreach ($res['journeys'] ?? [] as $cand) {
             $pd = strtotime((string) ($cand['plannedDep'] ?? $cand['dep'] ?? ''));
             if ($pd && abs($pd - $want) <= 90 && self::lineSig($cand) === $sig) {
-                return Push::compactJourney($cand);
+                return Push::compactJourney(DbRealtime::enrichJourney($cand));
             }
         }
         return null;

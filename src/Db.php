@@ -173,6 +173,24 @@ final class Db
                 checked_at INT NOT NULL DEFAULT 0,
                 updated_at INT NOT NULL
             )$tail",
+            "CREATE TABLE IF NOT EXISTS shares (
+                id VARCHAR(40) NOT NULL PRIMARY KEY,
+                token_hash CHAR(64) NOT NULL,
+                code_id INT NOT NULL,
+                name VARCHAR(60) NOT NULL,
+                op VARCHAR(16) NOT NULL,
+                trip_key VARCHAR(400) NOT NULL,
+                from_stop TEXT NOT NULL,
+                to_stop TEXT NOT NULL,
+                journey $big NOT NULL,
+                dep INT NOT NULL,
+                arr INT NOT NULL,
+                expires_at INT NOT NULL,
+                ended_at INT NULL,
+                refreshed_at INT NOT NULL DEFAULT 0,
+                created_at INT NOT NULL,
+                updated_at INT NOT NULL
+            )$tail",
             "CREATE TABLE IF NOT EXISTS login_attempts (
                 id $pk,
                 ip_hash CHAR(64) NOT NULL,
@@ -194,6 +212,7 @@ final class Db
             ['push_devices', 'idx_push_devices_dev', 'device_id'],
             ['push_trips', 'idx_push_trips_dev', 'device_id'],
             ['push_trips', 'idx_push_trips_dep', 'dep, arr'],
+            ['shares', 'idx_shares_code', 'code_id'],
         ];
         foreach ($indexes as [$table, $name, $cols]) {
             try {

@@ -11,6 +11,9 @@ Dazu kommt eine **deutschlandweite** Suche für Fahrten zwischen den Städten.
 - Suchoptionen: Umstiege begrenzen, entspannt umsteigen, Verkehrsmittel wählen, stufenfreie Wege
 - Umschalter „Vor Ort | Deutschlandweit“ im Menü: vor Ort nur Haltestellen im Gebiet des Betriebs, deutschlandweit überall (inkl. Fernverkehr, soweit Transitous ihn kennt)
 - Fahrten merken (Lesezeichen), „Gemerkte Fahrten“ im Menü, „Deine nächste Fahrt“ auf der Startseite, Fortschritt unterwegs (Gefahrenes grau)
+- Fahrt teilen: Link `/fahrt/<betrieb>-<16 Zufallszeichen>` zum Mitverfolgen ohne Zugangscode; läuft 15 Minuten nach der Ankunft ab, jederzeit beendbar, nach einer Alternative auf die neue Fahrt umstellbar
+- „Alternative suchen“ bei gemerkten Fahrten (unterwegs ab dem nächsten Umstieg)
+- Echtzeit der Deutschen Bahn (freiwillig, OpenBoards API): Gleiswechsel, Verspätungen und Ausfälle von Zügen an DB-Bahnhöfen für Abfahrten, gemerkte Fahrten, Benachrichtigungen und geteilte Fahrten
 - Benachrichtigungen (Web Push) für gemerkte Fahrten: Erinnerung vor der Abfahrt, Störungen (Ausfall, Verspätung, Gleiswechsel, gefährdeter Umstieg), Um- und Aussteige-Hinweise („Noch 3 Stationen“). Braucht einen Cronjob, siehe unten
 - Einstellungen: Start-Betrieb und -Ansicht, Hell/Dunkel, Schriftgröße, Abfahrtszeit als Minuten oder Uhrzeit, Favoriten sichern, Verlauf leeren
 - Favoriten pro Verkehrsbetrieb und für „Deutschlandweit“, nur auf dem Gerät gespeichert (Export/Import als Datei)
@@ -61,6 +64,26 @@ Alle Angaben ohne Gewähr. Fahrkarten verkauft die App nicht.
 8. **Anmelden** und im Admin-Bereich Codes für Freunde anlegen, Logos hochladen, Haltestellen umbenennen.
 9. **Aufs Handy:** im Browser „App installieren“ bzw. „Zum Startbildschirm hinzufügen“.
 10. **Cronjob für Benachrichtigungen** einrichten (siehe nächster Abschnitt).
+
+### Echtzeit der Deutschen Bahn (freiwillig)
+
+1. Auf [developers.deutschebahn.com](https://developers.deutschebahn.com/) ein kostenloses Konto anlegen.
+2. Eine Anwendung erstellen (Zertifikat und OAuth-Umleitung leer lassen) und damit die API **OpenBoards** abonnieren
+   (Free Plan, 10 Anfragen pro Sekunde). Die ältere API „Timetables“ nimmt keine neuen Abos mehr an und wird 2027 abgeschaltet.
+3. Client-ID und API-Schlüssel der Anwendung in `config/config.php` bei `db_client_id` und `db_api_key` eintragen.
+
+Die App fragt die DB nur für Züge ab (nicht für Busse und Straßenbahnen) und nur bei Abfahrtstafeln, gemerkten
+Fahrten, Benachrichtigungen und geteilten Fahrten, nicht bei jeder Verbindungssuche. Eine Tafel wird eine Minute
+zwischengespeichert; mehr als 100 Abfragen pro Minute stellt die App nie. Bahnhöfe ordnet sie über eine mitgelieferte
+Liste zu (`src/data/db-stations.json`, Stationsdaten der DB, CC BY 4.0).
+Ob es läuft, zeigt das Admin-Panel unter „Datenquellen“. Ohne Schlüssel oder wenn die DB nicht antwortet, bleibt alles wie bisher.
+
+### Geteilte Fahrten
+
+Der Link `/fahrt/…` wird über eine Regel in `public/.htaccess` auf `fahrt.html` umgeleitet (Apache mit mod_rewrite,
+bei Netcup vorhanden). Die Seite braucht keinen Zugangscode, ist für Suchmaschinen gesperrt (noindex) und fragt
+die Fahrt höchstens einmal pro Minute neu ab. Pro Gerät sind 40 Aufrufe pro Minute erlaubt, pro Zugangscode
+höchstens 5 gleichzeitig geteilte Fahrten.
 
 ### Cronjob für Benachrichtigungen
 
@@ -120,6 +143,10 @@ gehasht und höchstens 24 Stunden zum Schutz vor dem Durchprobieren von Codes ge
 Wer Benachrichtigungen einschaltet, gibt dem Server zusätzlich: eine zufällige Gerätekennung, die Push-Adresse des
 Browsers, die gewählten Einstellungen und die gemerkten Fahrten (Start, Ziel, Verbindung). Fahrten werden 15 Minuten
 nach der Ankunft gelöscht, Geräte nach 60 Tagen ohne Nutzung, beim Ausschalten der Benachrichtigungen und beim Abmelden sofort.
+
+Wer eine Fahrt teilt, speichert auf dem Server: die Fahrt (Start, Ziel, Verbindung), den Namen des Zugangscodes und
+einen geheimen Schlüssel (nur als Hash), mit dem das eigene Gerät den Link ändern oder beenden kann. Wer den Link
+öffnet, sieht die Fahrt und den Vornamen. Einen Tag nach Ablauf oder Ende wird alles gelöscht.
 
 ## Lizenz
 

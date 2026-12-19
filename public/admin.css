@@ -64,3 +64,4 @@ table.codes{width:100%;min-width:760px;border-collapse:separate;border-spacing:0
 .kv span{font-size:13px;color:var(--muted)}
 .kv b{font-size:18px}
 .src .nm .errline{font-size:12px;margin-top:2px}
+.btn.small{min-height:34px;padding:0 12px;font-size:13px}

@@ -39,7 +39,7 @@ final class Auth
         return ['id' => (int) Db::pdo()->lastInsertId(), 'code' => $plain];
     }
 
-    private static function ipHash(): string
+    public static function ipHash(): string
     {
         $salt = Db::setting('salt') ?? 'mobility';
         return hash('sha256', $salt . '|' . ($_SERVER['REMOTE_ADDR'] ?? ''));

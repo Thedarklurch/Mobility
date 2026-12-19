@@ -68,6 +68,7 @@
   }
   const ICONS = {
     bell: 'M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0',
+    next: 'M9 5l7 7-7 7', check: 'M5 12.5l4.5 4.5L19 7.5',
     menu: 'M4 7h16M4 12h16M4 17h16', close: 'M6 6l12 12M18 6L6 18', back: 'M15 5l-7 7 7 7',
     swap: 'M8 4v16M8 4L4 8M8 4l4 4M16 20V4M16 20l-4-4M16 20l4-4', down: 'M6 9l6 6 6-6',
     star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z',
@@ -79,7 +80,9 @@
     walk: 'M13 4.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM10 21l2-6 2 2v4M8 12l3-3 3 2 2 3M11 9l-1 5',
     logout: 'M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10', sliders: 'M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0M14 4v4M8 10v4M16 16v4', transfer: 'M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7', refresh: 'M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7',
     map: 'M9 4L3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14',
-    bookmark: 'M6 3h12v18l-6-4-6 4z', trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
+    bookmark: 'M6 3h12v18l-6-4-6 4z',
+    share: 'M18 8a3 3 0 1 0-2.8-4M6 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 22a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM8.6 13.5l6.8 4M15.4 6.5l-6.8 4',
+    route: 'M6 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM8 17h7a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h7', trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
     news: 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 15l.8 2.2 2.2.8-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z',
     bolt: 'M13 3L5 14h6l-1 7 8-11h-6z', repeat: 'M17 2l3 3-3 3M4 11V9a4 4 0 0 1 4-4h16M7 22l-3-3 3-3M20 13v2a4 4 0 0 1-4 4H4',
   };
@@ -197,7 +200,7 @@
     S.op = valid(store.startOp) ? store.startOp : (valid(store.op) ? store.op : S.ops[0].id);
     S.wide = !!S.wideModes && (store.startOp === 'de' || (store.startOp === 'last' && !!store.wide));
     restoreLast();
-    pruneSaved();
+    pruneSaved(); pruneShares();
     applyOpTheme();
     const st = history.state;
     if (st && st.mobility && st.screen === 'dep') S.screen = 'dep';
@@ -328,14 +331,16 @@
     const k = ctx.key || savedKey(ctx.op, ctx.from, ctx.to, j);
     if (isSaved(k)) {
       store.saved = savedList().filter(x => x.key !== k);
-      toast('Nicht mehr gemerkt');
+      if (activeShare(k)) { endShare(k, true); toast('Nicht mehr gemerkt, Teilen beendet'); } else toast('Nicht mehr gemerkt');
     } else {
       const list = savedList().concat([{ key: k, op: ctx.op, opName: ctx.opName, from: ctx.from, to: ctx.to, j, savedAt: Date.now(), updatedAt: Date.now() }]);
       list.sort((a, b) => tripStart(a.j) - tripStart(b.j));
       store.saved = list.slice(-30);
       toast('Fahrt gemerkt');
       save();
-      maybeAskPush();
+      const old = S.altOf && S.altOf !== k ? activeShare(S.altOf) : null;
+      if (old) offerReplace(S.altOf, savedList().find(x => x.key === k));
+      else maybeAskPush();
     }
     save();
     pushSync();
@@ -508,6 +513,126 @@
     return pane;
   }
 
+  // ---------- Alternative Verbindung & Fahrt teilen ----------
+  /** Sucht dieselbe Strecke neu: vor der Abfahrt ab Start, unterwegs ab dem nächsten Umstieg. */
+  function searchAlternative(rec) {
+    const j = rec.j, now = Date.now();
+    let from = rec.from;
+    if (tripStart(j) <= now) {
+      const next = j.legs.find(l => !l.walk && l.from.id && new Date(l.from.time || l.from.planned).getTime() > now);
+      if (next) from = { id: next.from.id, name: next.from.name, lat: next.from.lat, lon: next.from.lon };
+    }
+    if (rec.op === 'de') { if (S.wideModes && !S.wide) { S.wide = true; switched(); } }
+    else if (S.ops.some(o => o.id === rec.op) && (S.op !== rec.op || S.wide)) { S.op = rec.op; S.wide = false; switched(); }
+    S.from = from; S.to = rec.to; rememberLast();
+    S.resFilter = 'all';
+    S.altOf = rec.key;
+    search(new Date(Math.max(now, tripStart(j) - 20 * 60e3)).toISOString());
+  }
+  const sharesMap = () => (store.shares && typeof store.shares === 'object' && !Array.isArray(store.shares) ? store.shares : (store.shares = {}));
+  function activeShare(k) { const s = sharesMap()[k]; return s && s.expiresAt * 1000 > Date.now() ? s : null; }
+  function pruneShares() {
+    const m = sharesMap();
+    let changed = false;
+    for (const k of Object.keys(m)) if (!(m[k] && m[k].expiresAt * 1000 > Date.now())) { delete m[k]; changed = true; }
+    if (changed) save();
+  }
+  const shareUrl = s => new URL(s.path, location.origin + location.pathname).href;
+  const firstName = () => ((S.me && S.me.name) || '').split(' ')[0] || 'Du';
+  const tripPayload = rec => ({ key: rec.key, op: rec.op, from: rec.from, to: rec.to, j: rec.j });
+  async function sendLink(s, rec) {
+    const url = shareUrl(s);
+    const text = `${firstName()} ist unterwegs: ${rec.from.name} → ${rec.to.name}. Hier kannst du mitverfolgen, wo ${firstName() === 'Du' ? 'ich' : firstName()} gerade bin:`;
+    if (navigator.share) {
+      try { await navigator.share({ title: 'Meine Fahrt', text, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    try { await navigator.clipboard.writeText(url); toast('Link kopiert'); } catch { toast('Kopieren ging nicht. Halte den Link gedrückt.'); }
+  }
+  async function createShare(rec) {
+    try {
+      const r = await api('share.create', { body: { trip: tripPayload(rec) } });
+      sharesMap()[rec.key] = { id: r.id, token: r.token, path: r.path, expiresAt: r.expiresAt, from: rec.from.name, to: rec.to.name };
+      save(); render();
+      shareSheet(rec);
+    } catch (e) { toast(e.message); }
+  }
+  async function endShare(k, quiet) {
+    const s = sharesMap()[k];
+    if (!s) return;
+    delete sharesMap()[k]; save();
+    try { await api('share.end', { body: { id: s.id, token: s.token } }); if (!quiet) toast('Teilen beendet'); }
+    catch (e) { if (!quiet) toast(e.message); }
+    render();
+  }
+  async function replaceShare(oldKey, rec) {
+    const s = sharesMap()[oldKey];
+    if (!s || !rec) return;
+    try {
+      const r = await api('share.replace', { body: { id: s.id, token: s.token, trip: tripPayload(rec) } });
+      delete sharesMap()[oldKey];
+      sharesMap()[rec.key] = { ...s, path: r.path, expiresAt: r.expiresAt, from: rec.from.name, to: rec.to.name };
+      save(); render();
+      toast('Der Link zeigt jetzt die neue Fahrt');
+    } catch (e) { toast(e.message); }
+  }
+  /** Nach dem Merken einer Alternative: geteilten Link auf die neue Fahrt umstellen? */
+  function offerReplace(oldKey, rec) {
+    const s = activeShare(oldKey);
+    if (!s || !rec) return;
+    openDialog('Fahrt teilen', 'Geteilten Link umstellen?', [
+      h('p', { style: 'margin:0' }, `Du teilst gerade ${s.from} → ${s.to}. Sollen die anderen ab jetzt die neue Fahrt um ${time(rec.j.dep)} sehen? Der Link bleibt derselbe.`)],
+      [['Nein', null, true], ['Ja, umstellen', () => replaceShare(oldKey, rec)]]);
+  }
+  /** Teilen-Knopf einer gemerkten Fahrt. */
+  function openShare(rec) {
+    if (activeShare(rec.key)) return shareSheet(rec);
+    pruneShares();
+    const other = Object.entries(sharesMap()).find(([k]) => k !== rec.key && activeShare(k));
+    if (other) {
+      const [ok, os] = other;
+      openDialog('Fahrt teilen', 'Neuer Link oder umstellen?', [
+        h('p', { style: 'margin:0' }, `Du teilst schon ${os.from} → ${os.to}. Du kannst diesen Link auf die neue Fahrt umstellen, dann müssen die anderen nichts Neues öffnen.`)],
+        [['Neuer Link', () => createShare(rec), true], ['Link umstellen', () => replaceShare(ok, rec)]]);
+      return;
+    }
+    openDialog('Fahrt teilen', 'Fahrt teilen?', [
+      h('p', { style: 'margin:0' }, `Mit dem Link kann jemand ohne Zugangscode mitverfolgen, wo du auf dieser Fahrt gerade bist. Angezeigt wird dein Name „${firstName()}“.`),
+      h('p', { class: 'hint', style: 'margin:0' }, 'Der Link läuft 15 Minuten nach der Ankunft von selbst ab. Beenden kannst du ihn jederzeit.')],
+      [['Abbrechen', null, true], ['Link erstellen', () => createShare(rec)]]);
+  }
+  function shareSheet(rec) {
+    const s = activeShare(rec.key);
+    if (!s) return;
+    const url = shareUrl(s);
+    const field = h('input', { class: 'sharelink', readonly: 'readonly', value: url, 'aria-label': 'Link zur geteilten Fahrt', onfocus: e => e.target.select() });
+    let armed = false;
+    const endBtn = h('button', { class: 'btn ghost endshare', onclick: () => {
+      if (!armed) { armed = true; endBtn.textContent = 'Wirklich beenden?'; setTimeout(() => { armed = false; endBtn.textContent = 'Teilen beenden'; }, 4000); return; }
+      close(); endShare(rec.key);
+    } }, 'Teilen beenden');
+    const close = openSheet('Fahrt teilen', [h('div', { class: 'pane' },
+      h('p', { style: 'margin:0' }, `${rec.from.name} → ${rec.to.name}`),
+      h('p', { class: 'hint', style: 'margin:0' }, `Wer den Link hat, sieht diese Fahrt mit deinem Namen „${firstName()}“. Der Link gilt bis ${fmt.format(new Date(s.expiresAt * 1000))} Uhr.`),
+      field,
+      h('div', { class: 'actions' },
+        h('button', { class: 'btn grow', onclick: () => sendLink(s, rec) }, icon('share'), navigator.share ? 'Link senden' : 'Link kopieren'),
+        navigator.share ? h('button', { class: 'btn ghost', onclick: async () => { try { await navigator.clipboard.writeText(url); toast('Link kopiert'); } catch { field.select(); } } }, 'Kopieren') : null),
+      endBtn)]);
+  }
+  /** Knöpfe unter einer gemerkten Fahrt. */
+  function tripActions(rec, t) {
+    const j = rec.j, now = Date.now();
+    const ended = tripEnd(j) <= now;
+    const trouble = t.missing || j.cancelled || j.legs.some(l => l.cancelled || (l.from && l.from.cancelled) || (l.to && l.to.cancelled));
+    const onLast = tripStart(j) <= now && !j.legs.some(l => !l.walk && l.from.id && new Date(l.from.time || l.from.planned).getTime() > now);
+    const s = activeShare(rec.key);
+    const alt = !ended && !onLast ? h('button', { class: trouble ? 'btn grow' : 'btn ghost grow', onclick: () => searchAlternative(rec) }, icon('route'), 'Alternative suchen') : null;
+    const share = tripEnd(j) + 15 * 60e3 > now ? h('button', { class: 'btn ghost grow', onclick: () => openShare(rec) }, icon('share'), s ? 'Geteilt' : 'Teilen') : null;
+    if (!alt && !share) return null;
+    return h('div', { class: 'tripactions' }, alt, share,
+      s ? h('p', { class: 'hint', style: 'margin:0;flex-basis:100%' }, `Wird geteilt, Link gilt bis ${fmt.format(new Date(s.expiresAt * 1000))} Uhr.`) : null);
+  }
+
   /** Nächste gemerkte Fahrt, die läuft oder in den nächsten 12 Stunden losgeht. */
   function nextSaved() {
     const now = Date.now();
@@ -527,7 +652,8 @@
     t.loading = true;
     try {
       const time = new Date(new Date(rec.j.plannedDep || rec.j.dep).getTime() - 60000).toISOString();
-      const data = await api('journeys', { body: { op: rec.op, from: rec.from, to: rec.to, time, arriveBy: false, opts: {} } });
+      const data = await api('journeys', { body: { op: rec.op, from: rec.from, to: rec.to, time, arriveBy: false, opts: {},
+        enrich: { plannedDep: rec.j.plannedDep || rec.j.dep, sig: lineSig(rec.j) } } });
       // gleiche Linien und (fast) gleiche Soll-Abfahrt; ein paar Sekunden Unterschied kommen in den Daten vor
       const want = new Date(rec.j.plannedDep || rec.j.dep).getTime();
       const match = data.journeys.find(j => lineSig(j) === lineSig(rec.j) && Math.abs(new Date(j.plannedDep || j.dep).getTime() - want) <= 90000);
@@ -568,7 +694,9 @@
         t.error ? h('div', { class: 'err' }, `Konnte nicht aktualisieren: ${t.error} Angezeigt wird der zuletzt bekannte Stand.`) : null,
         t.missing ? h('div', { class: 'err' }, 'Diese Fahrt ist in den aktuellen Daten nicht mehr zu finden. Vielleicht fällt sie aus oder wurde geändert. Such am besten neu.') : null,
         wrap,
-        h('p', { class: 'hint', style: 'margin:6px 4px 0' }, `Stand ${fmt.format(new Date(rec.updatedAt || rec.savedAt))} Uhr.`)),
+        tripActions(rec, t),
+        h('p', { class: 'hint', style: 'margin:6px 4px 0' }, `Stand ${fmt.format(new Date(rec.updatedAt || rec.savedAt))} Uhr.`,
+          rec.j.dbRealtime ? ' Echtzeit der Züge: Deutsche Bahn.' : '')),
       h('div', { class: 'spacer' }));
     // Fortschritt und Countdown laufend nachziehen; Echtzeit alle 2 Minuten, solange die Fahrt bald losgeht oder läuft
     clearTimeout(S.tripTimer);
@@ -592,9 +720,11 @@
         h('button', { class: 'savedmain', onclick: () => { close(); openTrip(rec); } },
           h('span', { class: 'savedtop' }, h('b', {}, `${time(j.dep)} → ${time(j.arr)}`), h('span', { class: 'savedwhen' + (running ? ' run' : '') }, when)),
           h('span', { class: 'savedsub' }, `${relDay(d)} · ${rec.from.name} → ${rec.to.name}`),
-          h('span', { class: 'savedsub' }, [j.legs.filter(l => !l.walk).map(l => l.line).join(' › '), rec.opName, st[0]].filter(Boolean).join(' · '))),
+          h('span', { class: 'savedsub' }, [j.legs.filter(l => !l.walk).map(l => l.line).join(' › '), rec.opName, st[0], activeShare(rec.key) ? 'geteilt' : null].filter(Boolean).join(' · '))),
         h('button', { class: 'iconbtn small', 'aria-label': `Gemerkte Fahrt ${time(j.dep)} entfernen`, onclick: () => {
-          store.saved = savedList().filter(x => x.key !== rec.key); save(); close(); openSavedList(); render();
+          store.saved = savedList().filter(x => x.key !== rec.key); save(); pushSync();
+          if (activeShare(rec.key)) endShare(rec.key, true);
+          close(); openSavedList(); render();
         } }, icon('trash')));
     };
     const close = openSheet('Gemerkte Fahrten', [h('div', { class: 'pane' },
@@ -743,7 +873,7 @@
   async function search(timeIso) {
     if (!S.from || !S.to) { toast('Bitte Start und Ziel wählen.'); return; }
     if (S.from.id === S.to.id) { toast('Start und Ziel sind gleich.'); return; }
-    if (timeIso === undefined) S.resFilter = 'all'; // neue Suche: Filter zurücksetzen, beim Blättern bleibt er
+    if (timeIso === undefined) { S.resFilter = 'all'; S.altOf = null; } // neue Suche: Filter zurücksetzen, beim Blättern bleibt er
     S.res = { data: null, loading: true, error: null, time: timeIso ?? whenTime() };
     setScreen('results');
     try {
@@ -779,7 +909,7 @@
         h('div', { class: 'row' },
           h('button', { class: 'iconbtn', 'aria-label': 'Zurück', onclick: () => setScreen('search') }, icon('back')),
           h('div', { class: 'headtitle' }, h('b', {}, `${S.from.name} → ${S.to.name}`),
-            h('span', {}, `${relDay(t)}, ${S.when.mode === 'arr' && !S.res.paged ? 'an' : 'ab'} ${fmt.format(t)} · ${o.name}`)),
+            h('span', {}, `${relDay(t)}, ${S.when.mode === 'arr' && !S.res.paged ? 'an' : 'ab'} ${fmt.format(t)} · ${scopeName()}`)),
           star),
         h('div', { class: 'pager' },
           h('button', { onclick: () => page(-1), disabled: !all.length }, 'Früher'),
@@ -854,6 +984,12 @@
       if (l.cancelled) {
         out.push({ title: `${line} fällt aus`, severity: 'severe', short: `${line} fällt aus · ab ${l.from.name} ${time(l.from.planned || l.from.time)}`,
           text: `${line}${dir} ab ${l.from.name} um ${time(l.from.planned || l.from.time)} fällt aus. Wähle am besten eine andere Verbindung.` });
+        return;
+      }
+      if (l.from.cancelled || l.to.cancelled) {
+        const where = l.from.cancelled ? l.from.name : l.to.name;
+        out.push({ title: `${line} hält nicht in ${where}`, severity: 'severe', short: `${line} hält nicht in ${where}`,
+          text: `${line}${dir} hält heute nicht in ${where}. ${l.from.cancelled ? 'Einsteigen' : 'Aussteigen'} ist dort nicht möglich. Wähle am besten eine andere Verbindung.` });
         return;
       }
       const gone = (l.stops || []).filter(st => st.cancelled).map(st => st.name);
@@ -1276,48 +1412,107 @@
   function openMenu() {
     const count = S.alerts[key()] ? S.alerts[key()].size : 0;
     const scrim = h('div', { class: 'scrim', onclick: () => close() });
-    const item = (ic, label, fn, extra) => h('button', { class: 'menuitem', onclick: () => { close(); fn(); } }, icon(ic), h('span', {}, label), extra || null);
-    const drawer = h('nav', { class: 'drawer', 'aria-label': 'Hauptmenü' },
-      h('div', { class: 'row', style: 'justify-content:space-between;padding:0 4px' },
-        h('span', { class: 'brand' }, S.app.name),
-        h('button', { class: 'iconbtn closebtn', 'aria-label': 'Menü schließen', onclick: () => close() }, icon('close'))),
-      S.wideModes ? h('div', { class: 'scope', role: 'group', 'aria-label': 'Suchgebiet' },
-        h('button', { 'aria-pressed': S.wide ? 'false' : 'true', onclick: () => { close(); setScope(false); } }, 'Vor Ort'),
-        h('button', { 'aria-pressed': S.wide ? 'true' : 'false', onclick: () => { close(); setScope(true); } }, icon('map'), 'Deutschlandweit')) : null,
-      h('div', { style: 'display:flex;flex-direction:column;gap:8px' },
-        h('span', { class: 'label' }, 'VERKEHRSBETRIEB'),
-        S.ops.map(o => h('button', { class: 'opbtn', 'aria-current': o.id === S.op && !S.wide ? 'true' : 'false', onclick: () => {
-          close();
-          if (o.id !== S.op || S.wide) { S.op = o.id; S.wide = false; switched(); }
-          render();
-        } },
-          opLogo(o, 'opabbr'),
-          h('span', { class: 'opname', style: 'flex:1;min-width:0' }, h('b', {}, o.name), h('span', {}, o.city)),
-          o.id === S.op && !S.wide ? h('span', { class: 'sr' }, '(aktiv)') : null)),
-        S.wide ? h('p', { class: 'hint', style: 'margin:2px 4px 0' }, 'Tippe einen Betrieb an, um wieder vor Ort zu suchen.') : null),
-      h('div', { class: 'divider' }),
-      h('div', {},
-        item('alert', 'Störungsmeldungen', openAlerts, count ? h('span', { class: 'count' }, count) : null),
-        item('gear', 'Einstellungen', openSettings),
-        item('bookmark', 'Gemerkte Fahrten', openSavedList, savedList().length ? h('b', { class: 'countbadge' }, String(savedList().length)) : null),
-        item('news', 'Was ist neu', openChangelog),
-        item('info', 'Datenquellen & Credits', openCredits),
-        S.me.isAdmin ? h('a', { class: 'menuitem', href: 'admin.html', onclick: e => {
-          // Erst den Menü-Eintrag aus dem Verlauf nehmen, damit „Zurück“ im Admin-Bereich direkt in der App landet
-          e.preventDefault();
-          close(true);
-          const i = overlays.indexOf(entry);
-          if (i >= 0) overlays.splice(i, 1);
-          goBack(1, () => { location.href = 'admin.html'; });
-        } }, icon('shield'), h('span', {}, 'Admin-Bereich')) : null),
-      h('p', { class: 'foot' }, `Angemeldet als ${S.me.name} · Version ${S.app.version}`));
-    const onKey = e => { if (e.key === 'Escape') close(); };
+    const item = (ic, label, fn, extra) => h('button', { class: 'mrow', onclick: () => { close(); fn(); } },
+      icon(ic), h('span', { class: 'mlabel' }, label), extra || null, h('span', { class: 'chev' }, icon('next')));
+    const drawer = h('nav', { class: 'drawer', 'aria-label': 'Hauptmenü' });
+    const foot = () => h('p', { class: 'foot' }, 'Angemeldet als ', h('b', {}, S.me.name), ` · Version ${S.app.version}`);
+    let sub = null; // Unteransicht „Betrieb auswählen“
+    function showMain() {
+      const o = opInfo();
+      drawer.replaceChildren(
+        h('div', { class: 'mhead' },
+          h('div', {}, h('span', { class: 'brand' }, S.app.name), h('span', { class: 'tagline' }, 'Dein Weg. Alles an einem Ort.')),
+          h('button', { class: 'iconbtn closebtn', 'aria-label': 'Menü schließen', onclick: () => close() }, icon('close'))),
+        h('div', { class: 'mbody' },
+          S.wideModes ? [h('span', { class: 'label' }, 'SUCHBEREICH'),
+            h('div', { class: 'scope', role: 'group', 'aria-label': 'Suchbereich' },
+              h('button', { 'aria-pressed': S.wide ? 'false' : 'true', onclick: () => { close(); setScope(false); } }, icon('pin'), 'Vor Ort'),
+              h('button', { 'aria-pressed': S.wide ? 'true' : 'false', onclick: () => { close(); setScope(true); } }, icon('map'), 'Deutschlandweit'))] : null,
+          h('button', { class: 'opcard', onclick: () => showPicker(), 'aria-label': `${S.wide ? 'Lokalen Betrieb wechseln' : 'Verkehrsbetrieb wechseln'}, aktuell ${o.name}` },
+            opLogo(o, 'opabbr big'),
+            h('span', { class: 'opname' },
+              h('span', { class: 'opkind' }, S.wide ? 'Lokalen Betrieb wechseln' : 'Aktiver Verkehrsbetrieb'),
+              h('b', {}, o.name), h('span', {}, o.city)),
+            h('span', { class: 'chev' }, icon('next'))),
+          S.wide ? h('p', { class: 'hint', style: 'margin:-4px 4px 0' }, 'Deutschlandweite Suche ausgewählt. Dein lokaler Betrieb bleibt verfügbar.') : null,
+          h('span', { class: 'label' }, 'UNTERWEGS'),
+          h('div', { class: 'mgroup' },
+            item('alert', 'Störungsmeldungen', openAlerts, count ? h('span', { class: 'count' }, count) : null),
+            item('bookmark', 'Gemerkte Fahrten', openSavedList, savedList().length ? h('b', { class: 'countbadge' }, String(savedList().length)) : null)),
+          h('span', { class: 'label' }, 'APP & INFOS'),
+          h('div', { class: 'mgroup' },
+            item('sliders', 'Einstellungen', openSettings),
+            item('news', 'Was ist neu', openChangelog),
+            item('info', 'Datenquellen & Credits', openCredits),
+            S.me.isAdmin ? h('a', { class: 'mrow', href: 'admin.html', onclick: e => {
+              // Erst den Menü-Eintrag aus dem Verlauf nehmen, damit „Zurück“ im Admin-Bereich direkt in der App landet
+              e.preventDefault();
+              close(true);
+              const i = overlays.indexOf(entry);
+              if (i >= 0) overlays.splice(i, 1);
+              goBack(1, () => { location.href = 'admin.html'; });
+            } }, icon('shield'), h('span', { class: 'mlabel' }, 'Admin-Bereich'), h('span', { class: 'chev' }, icon('next'))) : null)),
+        foot());
+    }
+    function showPicker() {
+      const input = h('input', { class: 'msearch', type: 'search', placeholder: 'Betrieb oder Region suchen', 'aria-label': 'Betrieb oder Region suchen', autocomplete: 'off' });
+      const list = h('div', { class: 'mgroup' });
+      const info = h('span', { class: 'hint', style: 'margin:0 4px' });
+      const ops = S.ops.slice().sort((a, b) => a.name.localeCompare(b.name, 'de'));
+      const fill = () => {
+        const q = input.value.trim().toLowerCase();
+        const hits = ops.filter(o => !q || [o.name, o.city, o.centerName, ...(o.places || [])].filter(Boolean).some(t => t.toLowerCase().includes(q)));
+        info.textContent = q ? `${hits.length} von ${ops.length} Betrieben` : `${ops.length} Betriebe · alphabetisch`;
+        list.replaceChildren(...(hits.length ? hits.map(o => h('button', { class: 'mrow oprow', 'aria-current': o.id === S.op ? 'true' : 'false', onclick: () => pick(o) },
+          opLogo(o, 'opabbr'), h('span', { class: 'opname' }, h('b', {}, o.name), h('span', {}, o.city)),
+          o.id === S.op ? h('span', { class: 'chev on' }, icon('check'), h('span', { class: 'sr' }, '(aktiv)')) : h('span', { class: 'chev' }, icon('next'))))
+          : [h('p', { class: 'hint', style: 'margin:12px' }, 'Kein Betrieb gefunden.')]));
+      };
+      input.addEventListener('input', fill);
+      fill();
+      drawer.replaceChildren(
+        h('div', { class: 'mhead' },
+          h('button', { class: 'mback', onclick: () => backToMain() }, icon('back'), 'Zurück zum Menü'),
+          h('button', { class: 'iconbtn closebtn', 'aria-label': 'Menü schließen', onclick: () => close() }, icon('close'))),
+        h('div', { class: 'mbody' },
+          h('div', {}, h('h2', { class: 'mtitle' }, 'Betrieb auswählen'), h('span', { class: 'hint' }, S.wide ? 'Für die Suche vor Ort. Deutschlandweit bleibt eingestellt.' : 'Nach Betrieb oder Region suchen.')),
+          ops.length > 4 ? input : null, info, list),
+        foot());
+      sub = overlayOpened(fromBack => { sub = null; if (!fromBack || closed) return; showMain(); drawer.querySelector('.opcard').focus(); });
+      (ops.length > 4 ? input : list.querySelector('button')).focus({ preventScroll: true });
+    }
+    function backToMain() {
+      const e = sub; sub = null;
+      if (e) overlayClosed(e);
+      showMain(); drawer.querySelector('.opcard').focus();
+    }
+    function pick(o) {
+      if (S.wide) {
+        // Deutschlandweit bleibt; nur der Betrieb für „Vor Ort“ wechselt
+        if (o.id !== S.op) { S.op = o.id; store.op = o.id; save(); toast(`Vor Ort: ${o.name}`); }
+        backToMain();
+        return;
+      }
+      close();
+      if (o.id !== S.op) { S.op = o.id; switched(); }
+      render();
+    }
+    showMain();
+    const onKey = e => { if (e.key === 'Escape') { if (sub) backToMain(); else close(); } };
     let closed = false, entry = null;
     function close(fromBack) {
       if (closed) return;
       closed = true;
       scrim.remove(); drawer.remove(); document.removeEventListener('keydown', onKey);
-      if (!fromBack) overlayClosed(entry);
+      if (fromBack) return;
+      if (sub) {
+        // Menü und Unteransicht haben je einen Verlaufseintrag: beide auf einmal zurück
+        [sub, entry].forEach(x => { const i = overlays.indexOf(x); if (i >= 0) overlays.splice(i, 1); });
+        sub = null;
+        goBack(2);
+        return;
+      }
+      overlayClosed(entry);
     }
     document.addEventListener('keydown', onKey);
     document.body.append(scrim, drawer);
@@ -1520,13 +1715,15 @@
         h('p', {}, 'neu.sw, VVW (Rostock und Umgebung), VRS (Köln und Umgebung), vorerst HVV und die deutschlandweite Suche: ', link('Transitous', 'https://transitous.org/'), ', ein freier Routingdienst. Die einzelnen Datenquellen stehen auf der ', link('Quellenseite von Transitous', 'https://transitous.org/sources/'), '. Kartendaten © ', link('OpenStreetMap-Mitwirkende', 'https://www.openstreetmap.org/copyright'), '.'),
         h('p', {}, 'BVG: ', link('v6.bvg.transport.rest', 'https://v6.bvg.transport.rest/'), ', VBB: ', link('v6.vbb.transport.rest', 'https://v6.vbb.transport.rest/'), ', beides freie Projekte; bei Ausfall springt Transitous ein.'),
         h('p', {}, 'HVV (sobald eingerichtet): Geofox-Schnittstelle des ', link('hvv', 'https://www.hvv.de/'), '.'),
+        h('p', {}, 'Echtzeit bei Zügen (sofern eingerichtet): ', link('OpenBoards der Deutschen Bahn', 'https://developers.deutschebahn.com/'), '. Bahnhofsliste: Stationsdaten der DB (CC BY 4.0) über ', link('db-stations', 'https://github.com/derhuerst/db-stations'), '.'),
         h('p', { class: 'hint' }, 'Alle Angaben ohne Gewähr. Tickets gibt es weiterhin in den Apps der Verkehrsbetriebe.')),
       h('div', { class: 'pane' }, h('h3', {}, 'Logos und Marken'),
         h('p', {}, 'Mobility ist ein privates Projekt und keine offizielle App von neu.sw, BVG, VBB, HVV, VVW, RSAG, VRS, KVB oder wupsi. Es besteht keine Verbindung zu diesen Unternehmen.'),
         h('p', {}, 'Die Namen und Logos der Verkehrsbetriebe sind Marken der jeweiligen Unternehmen. Sie werden hier nur verwendet, um den gewählten Verkehrsbetrieb zu kennzeichnen, und sind nicht Teil des öffentlichen Quellcodes.')),
       h('div', { class: 'pane' }, h('h3', {}, 'Datenschutz'),
         h('p', {}, 'Favoriten und Einstellungen bleiben auf deinem Gerät. Der Server speichert für Statistiken nur, wann ein Zugangscode welche Art Abfrage gestellt hat, und den Namen der Start- oder Abfahrtshaltestelle; nach 90 Tagen wird das gelöscht.'),
-        h('p', {}, 'Nur wenn du Benachrichtigungen einschaltest, kennt der Server deine gemerkten Fahrten und die Push-Adresse deines Browsers. Fahrten löscht er 15 Minuten nach der Ankunft, alles andere, wenn du Benachrichtigungen ausschaltest oder dich abmeldest.')),
+        h('p', {}, 'Nur wenn du Benachrichtigungen einschaltest, kennt der Server deine gemerkten Fahrten und die Push-Adresse deines Browsers. Fahrten löscht er 15 Minuten nach der Ankunft, alles andere, wenn du Benachrichtigungen ausschaltest oder dich abmeldest.'),
+        h('p', {}, 'Wenn du eine Fahrt teilst, speichert der Server sie zusammen mit dem Namen deines Zugangscodes, bis der Link abläuft oder du ihn beendest. Wer den Link hat, sieht die Fahrt und deinen Vornamen.')),
       h('div', { class: 'pane' }, h('h3', {}, 'Software'),
         h('p', {}, `${S.app.name} ${S.app.version}, Open Source unter MIT-Lizenz. `, S.app.source ? link('Quellcode auf GitHub', S.app.source) : null, '.'),
         h('p', { class: 'hint' }, 'Schrift: Inter (SIL Open Font License). Karte: Leaflet (BSD-Lizenz).'))]);
