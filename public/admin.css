@@ -65,3 +65,7 @@ table.codes{width:100%;min-width:760px;border-collapse:separate;border-spacing:0
 .kv b{font-size:18px}
 .src .nm .errline{font-size:12px;margin-top:2px}
 .btn.small{min-height:34px;padding:0 12px;font-size:13px}
+.sorth{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:6px;font:inherit;letter-spacing:inherit;color:inherit;border-radius:6px;padding:2px 4px;margin:-2px -4px}
+.sorth:hover,.sorth.on{color:var(--text)}
+.sorth:focus-visible{outline:2px solid var(--accent-text)}
+.sorth .arrow{font-size:10px;min-width:10px}

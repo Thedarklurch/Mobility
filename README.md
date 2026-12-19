@@ -12,7 +12,7 @@ Dazu kommt eine **deutschlandweite** Suche für Fahrten zwischen den Städten.
 - Umschalter „Vor Ort | Deutschlandweit“ im Menü: vor Ort nur Haltestellen im Gebiet des Betriebs, deutschlandweit überall (inkl. Fernverkehr, soweit Transitous ihn kennt)
 - Fahrten merken (Lesezeichen), „Gemerkte Fahrten“ im Menü, „Deine nächste Fahrt“ auf der Startseite, Fortschritt unterwegs (Gefahrenes grau)
 - Fahrt teilen: Link `/fahrt/<betrieb>-<16 Zufallszeichen>` zum Mitverfolgen ohne Zugangscode; läuft 15 Minuten nach der Ankunft ab, jederzeit beendbar, nach einer Alternative auf die neue Fahrt umstellbar
-- „Alternative suchen“ bei gemerkten Fahrten (unterwegs ab dem nächsten Umstieg)
+- „Alternative suchen“, wenn eine gemerkte Fahrt nicht mehr klappt (Ausfall, Ein- oder Ausstieg entfällt; unterwegs ab dem nächsten Umstieg)
 - Echtzeit der Deutschen Bahn (freiwillig, OpenBoards API): Gleiswechsel, Verspätungen und Ausfälle von Zügen an DB-Bahnhöfen für Abfahrten, gemerkte Fahrten, Benachrichtigungen und geteilte Fahrten
 - Benachrichtigungen (Web Push) für gemerkte Fahrten: Erinnerung vor der Abfahrt, Störungen (Ausfall, Verspätung, Gleiswechsel, gefährdeter Umstieg), Um- und Aussteige-Hinweise („Noch 3 Stationen“). Braucht einen Cronjob, siehe unten
 - Einstellungen: Start-Betrieb und -Ansicht, Hell/Dunkel, Schriftgröße, Abfahrtszeit als Minuten oder Uhrzeit, Favoriten sichern, Verlauf leeren

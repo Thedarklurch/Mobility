@@ -431,7 +431,11 @@
           h('button', { class: 'iconbtn closebtn', 'aria-label': 'Schließen', onclick: () => close() }, icon('close'))),
         h('h2', { id: 'dlg-title' }, title),
         content,
-        h('div', { class: 'actions' }, buttons.map(([label, fn, ghost]) => h('button', { class: ghost ? 'btn ghost' : 'btn grow', onclick: () => { close(); if (fn) fn(); } }, label)))));
+        h('div', { class: 'actions' }, buttons.map(([label, fn, ghost, manual]) => h('button', { class: ghost ? 'btn ghost' : 'btn grow', onclick: e => {
+          // manual: die Aktion schließt das Fenster selbst (z. B. erst nach einer Abfrage, damit ein folgendes Fenster den Verlaufseintrag übernimmt)
+          if (manual) { e.currentTarget.disabled = true; fn(() => close()); return; }
+          close(); if (fn) fn();
+        } }, label)))));
     const onKey = e => { if (e.key === 'Escape') close(); };
     function close(fromBack) {
       if (closed) return;
@@ -548,13 +552,16 @@
     }
     try { await navigator.clipboard.writeText(url); toast('Link kopiert'); } catch { toast('Kopieren ging nicht. Halte den Link gedrückt.'); }
   }
-  async function createShare(rec) {
+  /** Link anlegen; closeDialog schließt das fragende Fenster erst danach, damit das Teilen-Blatt sauber im Verlauf landet. */
+  async function createShare(rec, closeDialog) {
     try {
       const r = await api('share.create', { body: { trip: tripPayload(rec) } });
       sharesMap()[rec.key] = { id: r.id, token: r.token, path: r.path, expiresAt: r.expiresAt, from: rec.from.name, to: rec.to.name };
-      save(); render();
+      save();
+      if (closeDialog) closeDialog();
+      render();
       shareSheet(rec);
-    } catch (e) { toast(e.message); }
+    } catch (e) { if (closeDialog) closeDialog(); toast(e.message); }
   }
   async function endShare(k, quiet) {
     const s = sharesMap()[k];
@@ -592,13 +599,13 @@
       const [ok, os] = other;
       openDialog('Fahrt teilen', 'Neuer Link oder umstellen?', [
         h('p', { style: 'margin:0' }, `Du teilst schon ${os.from} → ${os.to}. Du kannst diesen Link auf die neue Fahrt umstellen, dann müssen die anderen nichts Neues öffnen.`)],
-        [['Neuer Link', () => createShare(rec), true], ['Link umstellen', () => replaceShare(ok, rec)]]);
+        [['Neuer Link', done => createShare(rec, done), true, true], ['Link umstellen', () => replaceShare(ok, rec)]]);
       return;
     }
     openDialog('Fahrt teilen', 'Fahrt teilen?', [
       h('p', { style: 'margin:0' }, `Mit dem Link kann jemand ohne Zugangscode mitverfolgen, wo du auf dieser Fahrt gerade bist. Angezeigt wird dein Name „${firstName()}“.`),
       h('p', { class: 'hint', style: 'margin:0' }, 'Der Link läuft 15 Minuten nach der Ankunft von selbst ab. Beenden kannst du ihn jederzeit.')],
-      [['Abbrechen', null, true], ['Link erstellen', () => createShare(rec)]]);
+      [['Abbrechen', null, true], ['Link erstellen', done => createShare(rec, done), false, true]]);
   }
   function shareSheet(rec) {
     const s = activeShare(rec.key);
@@ -623,10 +630,11 @@
   function tripActions(rec, t) {
     const j = rec.j, now = Date.now();
     const ended = tripEnd(j) <= now;
-    const trouble = t.missing || j.cancelled || j.legs.some(l => l.cancelled || (l.from && l.from.cancelled) || (l.to && l.to.cancelled));
+    // Nur wenn die Fahrt so nicht mehr klappt: Ausfall, Ein- oder Ausstieg entfällt, Fahrt nicht mehr zu finden. Verspätungen zählen nicht.
+    const trouble = t.missing || j.cancelled || j.legs.some(l => !l.walk && (l.cancelled || (l.from && l.from.cancelled) || (l.to && l.to.cancelled)));
     const onLast = tripStart(j) <= now && !j.legs.some(l => !l.walk && l.from.id && new Date(l.from.time || l.from.planned).getTime() > now);
     const s = activeShare(rec.key);
-    const alt = !ended && !onLast ? h('button', { class: trouble ? 'btn grow' : 'btn ghost grow', onclick: () => searchAlternative(rec) }, icon('route'), 'Alternative suchen') : null;
+    const alt = trouble && !ended && !onLast ? h('button', { class: 'btn grow', onclick: () => searchAlternative(rec) }, icon('route'), 'Alternative suchen') : null;
     const share = tripEnd(j) + 15 * 60e3 > now ? h('button', { class: 'btn ghost grow', onclick: () => openShare(rec) }, icon('share'), s ? 'Geteilt' : 'Teilen') : null;
     if (!alt && !share) return null;
     return h('div', { class: 'tripactions' }, alt, share,

@@ -219,8 +219,29 @@
       h('span', { class: 'state', style: 'display:flex;flex-direction:column;align-items:flex-end;gap:6px;color:' + label[1] }, label[0], testBtn));
   }
 
+  // Sortierung der Codes: gemerkt im Browser; Admins stehen immer oben
+  const SORTS = {
+    name: { label: 'NAME', text: true, val: c => c.name.toLocaleLowerCase('de') },
+    created: { label: 'ERSTELLT', val: c => c.createdAt },
+    last: { label: 'ZULETZT AKTIV', val: c => c.lastUsedAt },
+    requests: { label: null, val: c => c.requests, right: true },
+    limited: { label: 'LIMIT', val: c => c.limited || 0, right: true },
+    status: { label: 'STATUS', val: c => (c.active ? 1 : 0) },
+  };
+  let codeSort = (() => { try { return JSON.parse(localStorage.getItem('mobility.admin.codesort')) || null; } catch { return null; } })() || { key: 'name', dir: 1 };
+  function sortedCodes() {
+    const s = SORTS[codeSort.key] || SORTS.name;
+    return data.codes.slice().sort((a, b) => {
+      if (a.isAdmin !== b.isAdmin) return a.isAdmin ? -1 : 1;
+      const x = s.val(a), y = s.val(b);
+      if (x === null || x === undefined) return y === null || y === undefined ? a.name.localeCompare(b.name, 'de') : 1; // „nie“ immer unten
+      if (y === null || y === undefined) return -1;
+      const r = s.text ? String(x).localeCompare(String(y), 'de') : x - y;
+      return r !== 0 ? r * codeSort.dir : a.name.localeCompare(b.name, 'de');
+    });
+  }
   function codesBox() {
-    const rows = data.codes.map(c => h('tr', {},
+    const rows = sortedCodes().map(c => h('tr', {},
       h('th', { scope: 'row', style: 'font-weight:700' }, c.name, c.isAdmin ? h('span', { class: 'tag adm' }, 'Admin') : null),
       h('td', {}, dfmt.format(new Date(c.createdAt * 1000))),
       h('td', {}, ago(c.lastUsedAt)),
@@ -231,17 +252,29 @@
         h('button', { class: 'mini', onclick: () => renameCode(c) }, 'Umbenennen'),
         h('button', { class: 'mini', onclick: () => setActive(c, !c.active) }, c.active ? 'Sperren' : 'Entsperren'),
         h('button', { class: 'mini danger', onclick: () => remove(c), 'aria-label': `Code ${c.name} löschen` }, 'Löschen')))));
-    return h('section', { class: 'box' },
+    // Erster Klick: Namen A–Z, Zahlen und Daten groß/neu zuerst; zweiter Klick dreht um
+    const head = (key, width, label) => {
+      const s = SORTS[key], on = codeSort.key === key;
+      const arrow = on ? (codeSort.dir === 1 ? '▲' : '▼') : '';
+      return h('th', { scope: 'col', style: `width:${width}${s.right ? ';text-align:right' : ''}`, 'aria-sort': on ? (codeSort.dir === 1 ? 'ascending' : 'descending') : 'none' },
+        h('button', { class: 'sorth' + (on ? ' on' : ''), onclick: () => {
+          codeSort = on ? { key, dir: -codeSort.dir } : { key, dir: s.text ? 1 : -1 };
+          try { localStorage.setItem('mobility.admin.codesort', JSON.stringify(codeSort)); } catch { /* egal */ }
+          box.replaceWith(codesBox());
+        } }, label || s.label, h('span', { class: 'arrow', 'aria-hidden': 'true' }, arrow)));
+    };
+    const box = h('section', { class: 'box' },
       h('div', { class: 'boxhead' },
-        h('div', {}, h('h2', {}, 'Zugangscodes'), h('span', {}, 'Codes werden nur als Hash gespeichert und beim Anlegen einmalig angezeigt.')),
+        h('div', {}, h('h2', {}, 'Zugangscodes'), h('span', {}, 'Codes werden nur als Hash gespeichert und beim Anlegen einmalig angezeigt. Zum Sortieren auf eine Spalte tippen, Admins stehen immer oben.')),
         h('button', { class: 'btn', style: 'height:44px;font-size:15px', onclick: createDialog }, '+ Neuen Code anlegen')),
       h('div', { class: 'tablebox' }, h('table', { class: 'codes' },
         h('thead', {}, h('tr', {},
-          h('th', { scope: 'col', style: 'width:22%' }, 'NAME'), h('th', { scope: 'col', style: 'width:12%' }, 'ERSTELLT'),
-          h('th', { scope: 'col', style: 'width:14%' }, 'ZULETZT AKTIV'), h('th', { scope: 'col', style: 'width:14%;text-align:right' }, `ANFRAGEN (${days === 1 ? 'HEUTE' : days + ' T.'})`),
-          h('th', { scope: 'col', style: 'width:10%;text-align:right' }, 'LIMIT'), h('th', { scope: 'col', style: 'width:10%' }, 'STATUS'),
+          head('name', '22%'), head('created', '12%'), head('last', '14%'),
+          head('requests', '14%', `ANFRAGEN (${days === 1 ? 'HEUTE' : days + ' T.'})`),
+          head('limited', '10%'), head('status', '10%'),
           h('th', { scope: 'col', style: 'width:24%;text-align:right' }, 'AKTION'))),
         h('tbody', {}, rows))));
+    return box;
   }
   async function renameCode(c) {
     const name = prompt('Neuer Name für diesen Zugang (z. B. der Name der Person):', c.name);

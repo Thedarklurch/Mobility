@@ -7,9 +7,15 @@
           "title": "Neu",
           "items": [
             "Fahrt teilen: Bei einer gemerkten Fahrt erstellst du einen Link, mit dem andere ohne Zugangscode mitverfolgen können, wo du gerade bist. Der Link läuft 15 Minuten nach der Ankunft von selbst ab, beenden kannst du ihn jederzeit.",
-            "Alternative suchen: Bei einer gemerkten Fahrt findest du mit einem Tipp eine andere Verbindung, unterwegs ab deinem nächsten Umstieg. Merkst du sie dir, kann der geteilte Link gleich auf die neue Fahrt umziehen.",
-            "Echtzeit der Deutschen Bahn: Bei Zügen kommen Gleiswechsel, Verspätungen und Ausfälle jetzt direkt von der DB, bei Abfahrten, gemerkten Fahrten und Benachrichtigungen.",
+            "Alternative suchen: Fällt bei deiner gemerkten Fahrt ein Zug aus oder entfällt dein Ein- oder Ausstieg, findest du mit einem Tipp eine andere Verbindung, unterwegs ab deinem nächsten Umstieg. Teilst du die Fahrt, kann der Link gleich auf die neue Verbindung umziehen.",
+            "Echtzeitdaten der Deutschen Bahn: Bei Zügen kommen Gleiswechsel, Verspätungen und Ausfälle jetzt direkt von der DB, bei Abfahrten, gemerkten Fahrten und Benachrichtigungen.",
             "Neues Menü: übersichtlicher in Bereiche aufgeteilt. Den Verkehrsbetrieb wählst du jetzt über eine eigene Liste mit Suche, auch nach Region."
+          ]
+        },
+        {
+          "title": "Verbessert",
+          "items": [
+            "Kleine Anpassungen im Hintergrund."
           ]
         }
       ]
